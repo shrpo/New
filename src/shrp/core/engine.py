@@ -166,22 +166,22 @@ class CoreEngine:
         timeout: float | None = None,  # noqa: ASYNC109
     ) -> ShutdownResult:
         """Shutdown engine transactionally."""
-        timeout = timeout or self._config.engine.shutdown_timeout
+        if timeout is None:
+            timeout = self._config.engine.shutdown_timeout
 
         async with self._shutdown_lock:
-            if self._shutdown_task is not None:
-                logger.warning("Shutdown already in progress, waiting...")
-                try:
-                    return await asyncio.wait_for(self._shutdown_task, timeout=timeout)
-                except TimeoutError:
-                    pass
+            task = self._shutdown_task
+            if task is None or task.done():
+                self._shutdown_complete.clear()
+                task = asyncio.create_task(self._perform_shutdown(cancel_queued, timeout))
+                task.add_done_callback(self._on_shutdown_done)
+                self._shutdown_task = task
 
-            self._shutdown_task = asyncio.current_task()
-            self._shutdown_complete.clear()
+        # Await OUTSIDE the lock, shielded
+        return await asyncio.shield(task)
 
-        try:
-            return await self._perform_shutdown(cancel_queued, timeout)
-        finally:
+    def _on_shutdown_done(self, task: "asyncio.Task[ShutdownResult]") -> None:
+        if self._shutdown_task is task:
             self._shutdown_task = None
             self._shutdown_complete.set()
 

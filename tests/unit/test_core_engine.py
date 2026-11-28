@@ -233,18 +233,46 @@ class TestShutdownBranches:
 
     @pytest.mark.asyncio
     async def test_shutdown_timeout_falls_through(self, test_config):
+        """When shutdown is in progress, caller timeout does not
+        cancel it; waits for actual result."""
         engine = CoreEngine(test_config)
+        engine._state = EngineState.RUNNING
+        engine._initialized = True
 
-        async def slow():
-            await asyncio.sleep(10)
+        shutdown_started = asyncio.Event()
+        shutdown_complete = asyncio.Event()
 
-        slow_task = asyncio.create_task(slow())
-        engine._shutdown_task = slow_task
+        async def slow_shutdown(**_):
+            shutdown_started.set()
+            await asyncio.sleep(0.2)
+            shutdown_complete.set()
+            return ShutdownResult(success=True, timed_out=False, cancelled_count=0, errors=[])
+
+        engine._components["tasks"] = MagicMock(stop_accepting=MagicMock())
+        engine._components["tasks"].shutdown = slow_shutdown
+        engine._components["memory"] = MagicMock(shutdown=AsyncMock())
+
+        # Start shutdown
+        task = asyncio.create_task(engine.shutdown(timeout=5.0))
+
+        # Wait for shutdown to actually start
+        await asyncio.wait_for(shutdown_started.wait(), 2.0)
+
+        # Call shutdown again with short timeout - should wait for actual shutdown
         result = await engine.shutdown(timeout=0.01)
-        # Falls through to _perform_shutdown on an uninitialized engine.
-        assert result.success
+
+        # Should get the actual result (not fall through)
+        assert result.success is True
+
+        # Wait for actual shutdown to complete
+        await asyncio.wait_for(shutdown_complete.wait(), 2.0)
+        await asyncio.wait_for(engine._shutdown_complete.wait(), 2.0)
+
+        # Engine should be stopped
+        assert engine.state == EngineState.STOPPED
+
         with contextlib.suppress(asyncio.CancelledError):
-            await slow_task
+            await task
 
     @pytest.mark.asyncio
     async def test_shutdown_when_stopped(self, test_config):
@@ -459,6 +487,72 @@ class TestShutdownBranches:
         assert any("events shutdown error" in e for e in result.errors)
         # decision has no shutdown, should not cause error
         assert not any("decision shutdown error" in e for e in result.errors)
+
+    @pytest.mark.asyncio
+    async def test_concurrent_shutdown_callers_get_same_result(self, test_config):
+        """Multiple concurrent shutdown() calls return the same ShutdownResult."""
+        engine = CoreEngine(test_config)
+        engine._state = EngineState.RUNNING
+        engine._initialized = True
+
+        async def slow_shutdown(**_):
+            await asyncio.sleep(0.05)  # overlap the 3 calls
+            return ShutdownResult(success=True, timed_out=False, cancelled_count=0, errors=[])
+
+        engine._components["tasks"] = MagicMock(stop_accepting=MagicMock())
+        engine._components["tasks"].shutdown = slow_shutdown
+        engine._components["memory"] = MagicMock(shutdown=AsyncMock())
+
+        # Call shutdown 3 times concurrently
+        results = await asyncio.gather(
+            engine.shutdown(timeout=5.0),
+            engine.shutdown(timeout=5.0),
+            engine.shutdown(timeout=5.0),
+        )
+
+        # All three should be the SAME object (same result instance)
+        assert results[0] is results[1] is results[2]
+        assert results[0].success is True
+
+    @pytest.mark.asyncio
+    async def test_caller_cancellation_does_not_cancel_shutdown(self, test_config):
+        """Caller timeout/cancellation does not cancel the ongoing shutdown task."""
+        engine = CoreEngine(test_config)
+        engine._state = EngineState.RUNNING
+        engine._initialized = True
+
+        shutdown_started = asyncio.Event()
+        shutdown_complete = asyncio.Event()
+
+        async def slow_shutdown(**_):
+            shutdown_started.set()
+            await asyncio.sleep(0.3)
+            shutdown_complete.set()
+            return ShutdownResult(success=True, timed_out=False, cancelled_count=0, errors=[])
+
+        engine._components["tasks"] = MagicMock(stop_accepting=MagicMock())
+        engine._components["tasks"].shutdown = slow_shutdown
+        engine._components["memory"] = MagicMock(shutdown=AsyncMock())
+
+        # Call shutdown
+        task = asyncio.create_task(engine.shutdown(timeout=5.0))
+
+        # Wait for shutdown to actually start
+        await asyncio.wait_for(shutdown_started.wait(), 2.0)
+
+        # Cancel the caller task (simulating wait_for timeout)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+        # Wait for actual shutdown to complete
+        await asyncio.wait_for(shutdown_complete.wait(), 2.0)
+
+        # Wait for engine to finalize state
+        await asyncio.wait_for(engine._shutdown_complete.wait(), 2.0)
+
+        # Engine should be stopped
+        assert engine.state == EngineState.STOPPED
 
 
 class TestReinitializeBranches:
