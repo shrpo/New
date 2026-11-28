@@ -2,7 +2,7 @@
 
 All notable changes to SHRP Core are documented here.
 
-## [0.4.6-dev] - 2026-11-27
+## [0.4.6] - 2026-11-28
 
 ### Added
 - Complete rewrite of core infrastructure with fixes from v0.4.5 audit
@@ -11,7 +11,7 @@ All notable changes to SHRP Core are documented here.
 - Independent verification script (`scripts/verify.sh`)
 
 ### Core Engine
-- Transactional shutdown with proper ordering (tasks → modules → memory)
+- Transactional shutdown with proper ordering (tasks â†’ modules â†’ memory)
 - Re-initialization guard preventing restart after failed shutdown
 - Concurrent shutdown lock (`_shutdown_lock`)
 - Health monitoring with component-level checks
@@ -32,7 +32,7 @@ All notable changes to SHRP Core are documented here.
 - Priority queue with wrapped-task accounting (queued + wrapped)
 - Worker readiness handshake eliminating "accepted but no worker"
 - Drain shutdown waiting for ALL tasks (eliminates 50/50 hang)
-- Ghost task prevention: validate → reserve ID → queue with full rollback
+- Ghost task prevention: validate â†’ reserve ID â†’ queue with full rollback
 - Result store with TTL cleanup on WRITE (not lazy on submit)
 - Timeout distinction: asyncio.TimeoutError vs task-raised TimeoutError
 - BaseException handling preventing RUNNING state leak
