@@ -154,7 +154,9 @@ class CoreEngine:
         for name in reversed(list(self._components.keys())):
             component = self._components[name]
             try:
-                if hasattr(component, "shutdown"):
+                if hasattr(component, "shutdown_all"):
+                    await component.shutdown_all()
+                elif hasattr(component, "shutdown"):
                     await component.shutdown()
                 elif hasattr(component, "close"):
                     await component.close()

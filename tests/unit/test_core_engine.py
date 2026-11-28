@@ -2,13 +2,16 @@
 
 import asyncio
 import contextlib
+import types
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from shrp.core.engine import CoreEngine, EngineState, ShutdownResult
-from shrp.core.exceptions import InitializationError
+from shrp.core.exceptions import InitializationError, InitializationFailedError
 from shrp.memory.manager import MemoryManager
+from shrp.modules.manager import ModuleManager
+from shrp.tasks.manager import TaskManager
 
 
 class TestCoreEngine:
@@ -146,7 +149,7 @@ class TestInitializeRollback:
         monkeypatch.setattr(MemoryManager, "initialize", boom)
 
         engine = CoreEngine(test_config)
-        fake = MagicMock()
+        fake = MagicMock(spec=["shutdown"])
         fake.shutdown = AsyncMock()
         engine._components["fake"] = fake
 
@@ -168,8 +171,7 @@ class TestInitializeRollback:
         engine = CoreEngine(test_config)
         bad = MagicMock(spec=["shutdown"])
         bad.shutdown = AsyncMock(side_effect=RuntimeError("fail"))
-        closer = MagicMock(spec=["close"])
-        closer.close = AsyncMock()
+        closer = types.SimpleNamespace(shutdown_all=AsyncMock())
         engine._components["bad"] = bad
         engine._components["closer"] = closer
 
@@ -177,7 +179,28 @@ class TestInitializeRollback:
             await engine.initialize()
 
         bad.shutdown.assert_awaited_once()
-        closer.close.assert_awaited_once()
+        closer.shutdown_all.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_rollback_shuts_down_module_manager(self, test_config, monkeypatch):
+        """ModuleManager.shutdown_all() is called during rollback when init fails after modules."""
+        calls = []
+        original = ModuleManager.shutdown_all
+
+        async def spy(self_):
+            calls.append("shutdown_all")
+            await original(self_)
+
+        async def boom(_self):
+            raise RuntimeError("boom")  # noqa: TRY003
+
+        monkeypatch.setattr(ModuleManager, "shutdown_all", spy)
+        monkeypatch.setattr(TaskManager, "start", boom)  # fails AFTER modules init
+
+        engine = CoreEngine(test_config)
+        with pytest.raises(InitializationFailedError):
+            await engine.initialize()
+        assert calls == ["shutdown_all"]
 
 
 class TestShutdownBranches:
