@@ -9,6 +9,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from shrp import __version__
 from shrp.core.config import APIConfig
 from shrp.core.engine import CoreEngine
 
@@ -32,15 +33,17 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
     app = FastAPI(
         title="SHRP Core API",
         description="API for SHRP Core AI Infrastructure",
-        version="0.4.6",
+        version=__version__,
         lifespan=lifespan,
     )
 
     # CORS
+    # allow_credentials cannot be True together with a wildcard origin ("*").
+    allow_credentials = config.cors_origins != ["*"]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,
-        allow_credentials=True,
+        allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -52,7 +55,7 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
     async def root() -> dict[str, Any]:
         return {
             "name": "SHRP Core API",
-            "version": "0.4.6",
+            "version": __version__,
             "status": "running" if engine.is_running else "stopped",
         }
 
@@ -64,11 +67,12 @@ async def run_server(engine: CoreEngine, config: APIConfig) -> None:
 
     app = create_app(engine, config)
 
+    # Note: uvicorn ignores `workers` when an app object is passed (workers
+    # requires an import string), so it is intentionally omitted here.
     server_config = uvicorn.Config(
         app=app,
         host=config.host,
         port=config.port,
-        workers=config.workers,
         log_level="info",
     )
 

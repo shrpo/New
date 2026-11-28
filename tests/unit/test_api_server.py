@@ -6,6 +6,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
+from shrp import __version__
 from shrp.api import routes
 from shrp.api.server import create_app, run_server
 from shrp.core.config import APIConfig
@@ -28,7 +29,7 @@ def mock_engine():
 def test_create_app_returns_fastapi(mock_engine, api_config):
     app = create_app(mock_engine, api_config)
     assert app.title == "SHRP Core API"
-    assert app.version == "0.4.6"
+    assert app.version == __version__
 
 
 def test_create_app_registers_cors_and_router(mock_engine, api_config):
@@ -47,7 +48,7 @@ def test_root_endpoint_running(mock_engine, api_config):
     assert resp.status_code == STATUS_200
     data = resp.json()
     assert data["name"] == "SHRP Core API"
-    assert data["version"] == "0.4.6"
+    assert data["version"] == __version__
     assert data["status"] == "running"
 
 
@@ -90,5 +91,6 @@ async def test_run_server_configures_and_serves(monkeypatch, mock_engine, api_co
     cfg = captured["config"]
     assert cfg["host"] == api_config.host
     assert cfg["port"] == api_config.port
-    assert cfg["workers"] == api_config.workers
+    # `workers` is intentionally omitted: uvicorn ignores it for app objects.
+    assert "workers" not in cfg
     assert cfg["log_level"] == "info"
