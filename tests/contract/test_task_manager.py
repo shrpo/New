@@ -188,12 +188,12 @@ class TestPriorityExecution:
         # With max_workers=1: 1 task running, 2 wrapped (waiting for semaphore)
         # Total pending = 3 (1 running + 2 wrapped) or (0 queued + 3 wrapped)
         # Either way, 4th should be rejected because queue_size=3
-        with pytest.raises(QueueFullError):
-            coro4 = blocking_task()
-            try:
+        coro4 = blocking_task()
+        try:
+            with pytest.raises(QueueFullError):
                 await manager.submit(coro4, task_id="task_4")
-            finally:
-                coro4.close()
+        finally:
+            coro4.close()
 
         # Cleanup
         block.set()

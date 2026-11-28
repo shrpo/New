@@ -194,7 +194,7 @@ class Worker:
         try:
             await self._queue.close()
         except Exception:
-            import logging; logging.getLogger(__name__).exception('Failed to close queue during worker shutdown')
+            logger.exception("Failed to close queue during worker shutdown")
 
         if self._task:
             try:
@@ -204,7 +204,7 @@ class Worker:
                 try:
                     await self._task
                 except asyncio.CancelledError:
-                    import logging; logging.getLogger(__name__).debug('Worker task cancelled during shutdown')
+                    logger.debug("Worker task cancelled during shutdown")
             self._task = None
 
     @property

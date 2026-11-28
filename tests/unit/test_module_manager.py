@@ -4,7 +4,17 @@ import asyncio
 
 import pytest
 
+from shrp.core.exceptions import (
+    ModuleAlreadyInitializingError,
+    ModuleAlreadyShuttingDownError,
+    ModuleInitTimeoutError,
+    ModuleNotFoundError,
+    ModuleNotRegisteredError,
+    ModuleShutdownErrorsError,
+    ModuleShutdownTimeoutError,
+)
 from shrp.modules import ModuleManager
+from shrp.modules.lifecycle import ModuleState
 
 
 class TestModuleManager:
@@ -159,36 +169,6 @@ class TestModuleManager:
         await manager.shutdown_all()
 
 
-import pytest
-from shrp.core.exceptions import (
-    ModuleNotFoundError,
-    ModuleNotRegisteredError,
-    ModuleAlreadyInitializingError,
-    ModuleInitTimeoutError,
-    ModuleInitError,
-    ModuleAlreadyShuttingDownError,
-    ModuleShutdownTimeoutError,
-    ModuleShutdownError,
-    ModuleShutdownErrorsError,
-)
-from shrp.modules.lifecycle import ModuleState
-
-
-import pytest
-from shrp.core.exceptions import (
-    ModuleNotFoundError,
-    ModuleNotRegisteredError,
-    ModuleAlreadyInitializingError,
-    ModuleInitTimeoutError,
-    ModuleInitError,
-    ModuleAlreadyShuttingDownError,
-    ModuleShutdownTimeoutError,
-    ModuleShutdownError,
-    ModuleShutdownErrorsError,
-)
-from shrp.modules.lifecycle import ModuleState
-
-
 class TestModuleManagerErrors:
     """Test ModuleManager error handling."""
 
@@ -238,7 +218,9 @@ class TestModuleManagerErrors:
         init_task = asyncio.create_task(manager.initialize_all())
         await init_started.wait()
 
-        with pytest.raises(ModuleAlreadyInitializingError, match="slow_module already initializing"):
+        with pytest.raises(
+            ModuleAlreadyInitializingError, match="slow_module already initializing"
+        ):
             await manager._initialize_module("slow_module")
 
         init_continue.set()
@@ -277,7 +259,7 @@ class TestModuleManagerErrors:
         manager = ModuleManager(test_config.modules)
 
         async def init_fail_base(_instance):
-            raise KeyboardInterrupt()
+            raise KeyboardInterrupt
 
         async def shutdown_fn(instance):
             pass
@@ -347,7 +329,9 @@ class TestModuleManagerErrors:
         shutdown_task = asyncio.create_task(manager.shutdown("slow_module"))
         await shutdown_started.wait()
 
-        with pytest.raises(ModuleAlreadyShuttingDownError, match="slow_module already shutting down"):
+        with pytest.raises(
+            ModuleAlreadyShuttingDownError, match="slow_module already shutting down"
+        ):
             await manager.shutdown("slow_module")
 
         shutdown_continue.set()
@@ -382,7 +366,7 @@ class TestModuleManagerErrors:
             pass
 
         async def shutdown_fail_base(_instance):
-            raise KeyboardInterrupt()
+            raise KeyboardInterrupt
 
         manager.register("fail_module", "fail", init_fn, shutdown_fail_base)
         await manager.initialize_all()
@@ -402,8 +386,9 @@ class TestModuleManagerErrors:
             pass
 
         async def shutdown_fail(_instance):
-            raise RuntimeError("Shutdown failed")
+            raise RuntimeError
 
+        expected_errors = 2
         manager.register("mod1", "1", init_fn, shutdown_fail)
         manager.register("mod2", "2", init_fn, shutdown_fail)
         await manager.initialize_all()
@@ -411,7 +396,7 @@ class TestModuleManagerErrors:
         with pytest.raises(ModuleShutdownErrorsError) as exc_info:
             await manager.shutdown_all()
 
-        assert len(exc_info.value.errors) == 2
+        assert len(exc_info.value.errors) == expected_errors
         assert all("mod1" in e or "mod2" in e for e in exc_info.value.errors)
 
     @pytest.mark.asyncio

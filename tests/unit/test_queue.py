@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
+from shrp.tasks.models import Priority, Task
 from shrp.tasks.queue import PriorityQueue
-from shrp.tasks.models import Task, Priority
 
 
 class TestQueueBasicOperations:
@@ -127,14 +127,15 @@ class TestQueueClear:
     @pytest.mark.asyncio
     async def test_clear_removes_all_queued_tasks(self):
         """Test clear removes all queued tasks and returns count."""
+        num_tasks = 5
         queue = PriorityQueue(max_size=10)
 
-        for i in range(5):
+        for _i in range(num_tasks):
             task = Task(coro=lambda: None, task_id="task-{i}", priority=Priority.NORMAL)
             await queue.push(task)
 
         count = await queue.clear()
-        assert count == 5
+        assert count == num_tasks
 
         # Queue should be empty
         assert queue.queued_count == 0
@@ -197,6 +198,7 @@ class TestQueueStats:
     @pytest.mark.asyncio
     async def test_stats_tracking(self):
         """Test stats are tracked correctly."""
+        num_tasks = 2
         queue = PriorityQueue(max_size=10)
 
         task1 = Task(coro=lambda: None, task_id="1", priority=Priority.NORMAL)
@@ -206,8 +208,8 @@ class TestQueueStats:
         await queue.push(task2)
 
         stats = queue.stats
-        assert stats.queued == 2
-        assert stats.total_submitted == 2
+        assert stats.queued == num_tasks
+        assert stats.total_submitted == num_tasks
 
         await queue.pop()
         stats = queue.stats

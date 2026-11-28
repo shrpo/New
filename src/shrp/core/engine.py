@@ -1,4 +1,4 @@
-﻿"""SHRP Core - Core Engine with State Machine."""
+"""SHRP Core - Core Engine with State Machine."""
 
 import asyncio
 import logging
@@ -367,4 +367,3 @@ class CoreEngine:
         exc_tb: TracebackType | None,
     ) -> None:
         await self.shutdown()
-
