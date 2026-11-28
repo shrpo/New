@@ -74,6 +74,10 @@ class ShutdownResult:
     cancelled_count: int
     errors: list[str] = field(default_factory=list)
 
+    @property
+    def cancelled_tasks(self) -> int:
+        return self.cancelled_count
+
 
 class TaskIdConflictError(Exception):
     """Raised when task ID already exists."""

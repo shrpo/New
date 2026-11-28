@@ -3,6 +3,8 @@
 import importlib
 from typing import Any
 
+from shrp.tasks.models import ShutdownResult
+
 from .config import APIConfig, Config, EngineConfig, MemoryConfig, ModulesConfig, TasksConfig
 from .exceptions import (
     AdapterError,
@@ -56,7 +58,7 @@ __all__ = [
     "PipelineError",
 ]
 
-_ENGINE_EXPORTS = frozenset({"CoreEngine", "EngineState", "HealthStatus", "ShutdownResult"})
+_ENGINE_EXPORTS = frozenset({"CoreEngine", "EngineState", "HealthStatus"})
 
 
 def __getattr__(name: str) -> Any:

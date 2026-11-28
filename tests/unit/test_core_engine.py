@@ -204,6 +204,15 @@ class TestInitializeRollback:
 
 
 class TestShutdownBranches:
+    def test_shutdown_result_single_definition(self):
+        """ShutdownResult has single canonical definition with both field names accessible."""
+        from shrp.tasks.models import ShutdownResult as TaskShutdownResult
+        from shrp.core.engine import ShutdownResult as EngineShutdownResult
+        assert TaskShutdownResult is EngineShutdownResult
+        r = TaskShutdownResult(success=True, timed_out=False, cancelled_count=5, errors=[])
+        assert r.cancelled_count == 5
+        assert r.cancelled_tasks == 5  # backward compat property
+
     """Test shutdown edge cases and error handling."""
 
     @pytest.mark.asyncio
@@ -211,7 +220,7 @@ class TestShutdownBranches:
         engine = CoreEngine(test_config)
 
         async def other():
-            return ShutdownResult(success=True, timed_out=False, cancelled_tasks=0)
+            return ShutdownResult(success=True, timed_out=False, cancelled_count=0)
 
         engine._shutdown_task = asyncio.create_task(other())
         result = await engine.shutdown()

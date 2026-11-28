@@ -19,6 +19,7 @@ from shrp.memory.manager import MemoryManager
 from shrp.modules.manager import ModuleManager
 from shrp.pipeline.engine import InferencePipeline
 from shrp.tasks.manager import TaskManager
+from shrp.tasks.models import ShutdownResult
 from shrp.tasks.registry import CoroutineRegistry
 
 from .config import Config
@@ -46,16 +47,6 @@ class HealthStatus:
     state: EngineState
     components: dict[str, bool]
     details: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class ShutdownResult:
-    """Result of shutdown operation."""
-
-    success: bool
-    timed_out: bool
-    cancelled_tasks: int
-    errors: list[str] = field(default_factory=list)
 
 
 class CoreEngine:
@@ -202,9 +193,9 @@ class CoreEngine:
         async with self._state_lock:
             if self._state in (EngineState.SHUTTING_DOWN, EngineState.STOPPED):
                 logger.info("Already shutting down or stopped")
-                return ShutdownResult(success=True, timed_out=False, cancelled_tasks=0)
+                return ShutdownResult(success=True, timed_out=False, cancelled_count=0)
             if self._state == EngineState.UNINITIALIZED:
-                return ShutdownResult(success=True, timed_out=False, cancelled_tasks=0)
+                return ShutdownResult(success=True, timed_out=False, cancelled_count=0)
             self._state = EngineState.SHUTTING_DOWN
 
         errors: list[str] = []
@@ -234,7 +225,7 @@ class CoreEngine:
         return ShutdownResult(
             success=len(errors) == 0,
             timed_out=timed_out,
-            cancelled_tasks=cancelled_tasks,
+            cancelled_count=cancelled_tasks,
             errors=errors,
         )
 
