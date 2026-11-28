@@ -162,7 +162,7 @@ class TestInitializeRollback:
         assert engine._components == {}
 
     @pytest.mark.asyncio
-    async def test_rollback_handles_close_and_errors(self, test_config, monkeypatch):
+    async def test_rollback_handles_shutdown_all_and_errors(self, test_config, monkeypatch):
 
         async def boom(_self):
             raise RuntimeError("boom")  # noqa: TRY003
@@ -181,6 +181,22 @@ class TestInitializeRollback:
 
         bad.shutdown.assert_awaited_once()
         closer.shutdown_all.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_rollback_uses_close_when_no_shutdown(self, test_config, monkeypatch):
+        async def boom(_self):
+            raise RuntimeError("boom")  # noqa: TRY003
+
+        monkeypatch.setattr(MemoryManager, "initialize", boom)
+
+        engine = CoreEngine(test_config)
+        closer = types.SimpleNamespace(close=AsyncMock())
+        engine._components["closer"] = closer
+
+        with pytest.raises(InitializationError):
+            await engine.initialize()
+
+        closer.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_rollback_shuts_down_module_manager(self, test_config, monkeypatch):
