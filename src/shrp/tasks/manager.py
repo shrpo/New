@@ -93,14 +93,18 @@ class TaskManager:
         self._accepting = True
         await self._worker_pool.start()
 
-    async def shutdown(self, cancel_queued: bool = False, timeout: float | None = None) -> ShutdownResult:
+    async def shutdown(
+        self, cancel_queued: bool = False, timeout: float | None = None
+    ) -> ShutdownResult:
         """Shutdown the task manager."""
         if not self._is_running:
             return ShutdownResult(success=True, timed_out=False, cancelled_count=0, errors=[])
 
         self._is_running = False
         self._accepting = False
-        return await self._drain_shutdown.shutdown(cancel_queued=cancel_queued, shutdown_timeout=timeout)
+        return await self._drain_shutdown.shutdown(
+            cancel_queued=cancel_queued, shutdown_timeout=timeout
+        )
 
     def stop_accepting(self) -> None:
         """Stop accepting new tasks."""

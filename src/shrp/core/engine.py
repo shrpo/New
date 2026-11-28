@@ -365,6 +365,3 @@ class CoreEngine:
         exc_tb: TracebackType | None,
     ) -> None:
         await self.shutdown()
-
-
-
