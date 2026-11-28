@@ -1,7 +1,6 @@
-"""SHRP Core - Core Engine with State Machine."""
+﻿"""SHRP Core - Core Engine with State Machine."""
 
 import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
@@ -211,8 +210,11 @@ class CoreEngine:
         timed_out = False
 
         if "tasks" in self._components:
-            with contextlib.suppress(Exception):
+            try:
                 self._components["tasks"].stop_accepting()
+            except Exception as e:
+                logger.warning("stop_accepting failed: %s", e)
+                errors.append(f"Shutdown failed: stop_accepting: {e}")
 
         cancelled_tasks = await self._shutdown_task_manager(cancel_queued, timeout, errors)
 
@@ -365,3 +367,4 @@ class CoreEngine:
         exc_tb: TracebackType | None,
     ) -> None:
         await self.shutdown()
+
