@@ -4,7 +4,6 @@
 
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)]()
 
 ## Features
 
@@ -24,21 +23,25 @@
 ```bash
 git clone https://github.com/shrp-ai/shrp-core.git
 cd shrp-core
-./scripts/dev-setup.sh
+pip install -e ".[dev]"
 ```
 
-### Basic Usage
+> **Note:** `./scripts/dev-setup.sh` is Bash-only (Linux/macOS/WSL). The cross-platform install command above works on Windows too.
 
+### Requirements
+
+- **Python 3.11+** (from `pyproject.toml` `requires-python`)
+
+### Usage
+
+**Example 1 - Basic Usage:**
 ```python
 import asyncio
-from shrp import CoreEngine, Config
+from shrp import CoreEngine
+from shrp.tasks import Priority
 
 async def main():
-    # Create engine with default config
     async with CoreEngine() as engine:
-        # Submit a task
-        from shrp.tasks import Task, Priority
-        
         async def my_task():
             return "Hello, SHRP!"
         
@@ -48,31 +51,53 @@ async def main():
             priority=Priority.HIGH
         )
         
-        # Wait for result
-        result = await asyncio.wait_for(
-            asyncio.sleep(0, result=engine.get_component("tasks").get_result("greeting")),
-            timeout=5.0
-        )
+        # Wait for task to complete by polling status
+        for _ in range(50):
+            task = engine.get_component("tasks").get_task("greeting")
+            if task and task.status.value == "completed":
+                break
+            await asyncio.sleep(0.05)
+        else:
+            raise TimeoutError("Task did not complete in time")
+        
+        result = engine.get_component("tasks").get_result("greeting")
         print(result)  # "Hello, SHRP!"
 
 asyncio.run(main())
 ```
 
-### Using Memory
-
+**Example 2 - Using Memory:**
 ```python
+import asyncio
+from shrp import CoreEngine
 from shrp.memory import MemoryEntry
 
-async with CoreEngine() as engine:
-    memory = engine.get_component("memory")
-    
-    # Store
-    entry = MemoryEntry(key="user:1", value={"name": "Alice"}, tags=["user"])
-    await memory.store(entry)
-    
-    # Retrieve
-    retrieved = await memory.get("user:1")
-    print(retrieved.value)  # {"name": "Alice"}
+async def main():
+    async with CoreEngine() as engine:
+        memory = engine.get_component("memory")
+        
+        entry = MemoryEntry(key="user:1", value={"name": "Alice"}, tags=["user"])
+        await memory.store(entry)
+        
+        retrieved = await memory.get("user:1")
+        print(retrieved.value)  # {"name": "Alice"}
+
+asyncio.run(main())
+```
+
+## Project Layout
+
+```
+src/shrp/
+├── adapters/        # External integrations
+├── api/             # FastAPI HTTP interface
+├── core/            # Engine, config, exceptions
+├── decision/        # Pluggable decision backends
+├── events/          # Async event bus
+├── memory/          # SQLite + connection pool
+├── modules/         # Lifecycle + dependencies + rollback
+├── pipeline/        # Multi-stage processing
+└── tasks/           # Priority queue + workers + drain shutdown
 ```
 
 ## Architecture
@@ -97,6 +122,10 @@ CoreEngine
 4. **Testable** - Contract tests verify behavior
 5. **Recoverable** - Transactional shutdown, re-init guard
 
+## Status / Limitations
+
+SHRP Core is an **infrastructure layer** — it does not include any ML model yet.
+
 ## Configuration
 
 Environment variables (prefix `SHRP_`):
@@ -119,6 +148,16 @@ SHRP_API_HOST=0.0.0.0
 SHRP_API_PORT=8080
 ```
 
+## Verification Suite
+
+Run the full verification suite (9 gates) with:
+
+```bash
+./scripts/verify.sh
+```
+
+Gates: **mypy, ruff check, ruff format, unit tests, integration tests, contract tests, coverage ≥90%, docs existence, test count**
+
 ## Testing
 
 ```bash
@@ -133,7 +172,7 @@ pytest tests/contract -v
 # With coverage
 pytest --cov=src/shrp --cov-report=html
 
-# Full verification
+# Full verification (9 gates)
 ./scripts/verify.sh
 ```
 
@@ -175,7 +214,7 @@ mypy src/
 
 ### Pre-commit Hooks
 
-Installed automatically by `dev-setup.sh`. Runs on every commit.
+Installed automatically by `pip install -e ".[dev]"`. Runs on every commit.
 
 ## Documentation
 
