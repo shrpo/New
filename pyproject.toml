@@ -56,6 +56,7 @@ include = ["shrp*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -71,18 +72,23 @@ markers = [
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+exclude = [".git", "__pycache__", ".venv", "build", "dist", "snapshots"]
+
+[tool.ruff.lint]
 select = [
     "E", "F", "I", "W", "UP", "B", "C4", "DTZ", "T20", "PT", "Q", "SIM", "TID", "ARG", "PTH", "ERA", "PL", "TRY", "NPY", "RSE", "RET", "ASYNC", "LOG", "PERF", "TD"
 ]
 ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"src/shrp/tasks/manager.py" = ["ASYNC109"]
+
 fixable = ["ALL"]
 unfixable = []
-exclude = [".git", "__pycache__", ".venv", "build", "dist", "snapshots"]
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
-indent-width = 4
 line-ending = "lf"
 
 [tool.mypy]
@@ -99,11 +105,6 @@ pretty = true
 namespace_packages = true
 explicit_package_bases = true
 mypy_path = "src"
-
-[[tool.mypy.overrides]]
-module = "tests.*"
-disallow_untyped_defs = false
-check_untyped_defs = false
 
 [tool.coverage.run]
 source = ["src/shrp"]
