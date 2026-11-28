@@ -12,6 +12,7 @@ from shrp.core.exceptions import InitializationError, InitializationFailedError
 from shrp.memory.manager import MemoryManager
 from shrp.modules.manager import ModuleManager
 from shrp.tasks.manager import TaskManager
+from shrp.tasks.models import ShutdownResult as TaskShutdownResult
 
 
 class TestCoreEngine:
@@ -203,15 +204,19 @@ class TestInitializeRollback:
         assert calls == ["shutdown_all"]
 
 
+CANCELLED_COUNT = 5
+
+
 class TestShutdownBranches:
     def test_shutdown_result_single_definition(self):
         """ShutdownResult has single canonical definition with both field names accessible."""
-        from shrp.tasks.models import ShutdownResult as TaskShutdownResult
-        from shrp.core.engine import ShutdownResult as EngineShutdownResult
-        assert TaskShutdownResult is EngineShutdownResult
-        r = TaskShutdownResult(success=True, timed_out=False, cancelled_count=5, errors=[])
-        assert r.cancelled_count == 5
-        assert r.cancelled_tasks == 5  # backward compat property
+
+        assert TaskShutdownResult is ShutdownResult
+        r = TaskShutdownResult(
+            success=True, timed_out=False, cancelled_count=CANCELLED_COUNT, errors=[]
+        )
+        assert r.cancelled_count == CANCELLED_COUNT
+        assert r.cancelled_tasks == CANCELLED_COUNT  # backward compat property
 
     """Test shutdown edge cases and error handling."""
 
@@ -364,8 +369,96 @@ class TestShutdownBranches:
         engine = CoreEngine(test_config)
         comp = MagicMock(spec=["close"])
         comp.close = AsyncMock()
-        await engine._safe_shutdown("x", comp)
+        await engine._safe_shutdown(comp)
         comp.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_shutdown_order_is_sequential(self, test_config):
+        """Components shut down in component_order; each completes before next starts."""
+        engine = CoreEngine(test_config)
+        engine._state = EngineState.RUNNING
+        engine._initialized = True
+
+        order_called = []
+
+        for name in ["adapters", "pipeline", "events", "modules"]:
+            mock = types.SimpleNamespace()
+            if name == "modules":
+
+                async def shutdown_all(order=order_called, n=name):
+                    order.append(f"start:{n}")
+                    await asyncio.sleep(0.01)
+                    order.append(f"end:{n}")
+
+                mock.shutdown_all = shutdown_all
+            else:
+
+                async def shutdown(order=order_called, n=name):
+                    order.append(f"start:{n}")
+                    await asyncio.sleep(0.01)
+                    order.append(f"end:{n}")
+
+                mock.shutdown = shutdown
+            engine._components[name] = mock
+
+        await engine.shutdown(timeout=5.0)
+
+        # Verify sequential: each end before next start
+        names = ["adapters", "pipeline", "events", "modules"]
+        start_indices = {
+            name: order_called.index(f"start:{name}")
+            for name in names
+            if f"start:{name}" in order_called
+        }
+        end_indices = {
+            name: order_called.index(f"end:{name}")
+            for name in names
+            if f"end:{name}" in order_called
+        }
+        assert end_indices["adapters"] < start_indices["pipeline"]
+        assert end_indices["pipeline"] < start_indices["events"]
+        assert end_indices["events"] < start_indices["modules"]
+
+    @pytest.mark.asyncio
+    async def test_shutdown_error_attribution_misalignment(self, test_config):
+        """Error maps to correct component even when a prior component lacks shutdown method."""
+        engine = CoreEngine(test_config)
+        engine._state = EngineState.RUNNING
+        engine._initialized = True
+
+        # decision has NO shutdown method (tests misalignment)
+        engine._components["decision"] = types.SimpleNamespace()
+
+        for name in ["adapters", "pipeline", "events", "modules"]:
+            mock = types.SimpleNamespace()
+            if name == "modules":
+
+                async def shutdown_all():
+                    await asyncio.sleep(0.01)
+
+                mock.shutdown_all = shutdown_all
+            else:
+
+                async def shutdown():
+                    await asyncio.sleep(0.01)
+
+                mock.shutdown = shutdown
+            engine._components[name] = mock
+
+        # Make EVENTS fail (AFTER the component lacking shutdown)
+        err_msg = "events fail"
+
+        async def bad_shutdown():
+            raise RuntimeError(err_msg)
+
+        engine._components["events"].shutdown = bad_shutdown
+
+        result = await engine.shutdown(timeout=5.0)
+
+        # Verify error mapped to events (not misaligned to decision)
+        assert any("events shutdown error" in e for e in result.errors)
+        # decision has no shutdown, should not cause error
+        assert not any("decision shutdown error" in e for e in result.errors)
 
 
 class TestReinitializeBranches:

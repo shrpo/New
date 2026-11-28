@@ -211,7 +211,7 @@ class CoreEngine:
 
         cancelled_tasks = await self._shutdown_task_manager(cancel_queued, timeout, errors)
 
-        await self._shutdown_other_components(errors)
+        await self._shutdown_other_components(errors, timeout)
         await self._shutdown_memory(timeout, errors)
 
         async with self._state_lock:
@@ -249,9 +249,10 @@ class CoreEngine:
         else:
             return cast(int, task_result.cancelled_count)
 
-    async def _shutdown_other_components(self, errors: list[str]) -> None:
-        """Shutdown adapters, pipeline, decision, events, modules."""
-        shutdown_tasks = []
+    async def _shutdown_other_components(self, errors: list[str], timeout_val: float) -> None:
+        """Shutdown adapters, pipeline, decision, events,
+        coroutine_registry, modules sequentially with deadline-based timeout.
+        """
         component_order = [
             "adapters",
             "pipeline",
@@ -260,20 +261,45 @@ class CoreEngine:
             "coroutine_registry",
             "modules",
         ]
-        for name in component_order:
-            if name in self._components:
-                comp = self._components[name]
-                if name == "modules" and hasattr(comp, "shutdown_all"):
-                    shutdown_tasks.append(comp.shutdown_all())
-                elif hasattr(comp, "shutdown"):
-                    shutdown_tasks.append(self._safe_shutdown(name, comp))
+        # Count only components that HAVE a shutdown method
+        components_with_shutdown = [
+            n
+            for n in component_order
+            if n in self._components
+            and (
+                (n == "modules" and hasattr(self._components[n], "shutdown_all"))
+                or hasattr(self._components[n], "shutdown")
+            )
+        ]
+        remaining = len(components_with_shutdown)
+        deadline = asyncio.get_running_loop().time() + timeout_val * 0.2
 
-        if shutdown_tasks:
-            results = await asyncio.gather(*shutdown_tasks, return_exceptions=True)
-            component_names = [n for n in component_order if n in self._components]
-            for name, result in zip(component_names, results, strict=False):
-                if isinstance(result, Exception):
-                    errors.append(f"{name} shutdown error: {result}")
+        for name in component_order:
+            if name not in self._components:
+                continue
+            comp = self._components[name]
+            if not (
+                (name == "modules" and hasattr(comp, "shutdown_all")) or hasattr(comp, "shutdown")
+            ):
+                continue  # skip components without shutdown method
+
+            remaining -= 1
+            # Deadline-based: divide remaining time among remaining components
+            time_left = deadline - asyncio.get_running_loop().time()
+            component_timeout = time_left / max(remaining + 1, 1)
+            component_timeout = max(component_timeout, 0.1)  # minimum floor
+
+            try:
+                if name == "modules" and hasattr(comp, "shutdown_all"):
+                    await asyncio.wait_for(comp.shutdown_all(), timeout=component_timeout)
+                elif hasattr(comp, "shutdown"):
+                    await asyncio.wait_for(self._safe_shutdown(comp), timeout=component_timeout)
+            except TimeoutError:
+                logger.warning("Shutdown of %s timed out", name)
+                errors.append(f"{name} shutdown timed out")
+            except Exception as e:
+                logger.exception("Error shutting down %s", name)
+                errors.append(f"{name} shutdown error: {e}")
 
     async def _shutdown_memory(self, timeout_val: float, errors: list[str]) -> None:
         """Shutdown memory manager."""
@@ -287,16 +313,12 @@ class CoreEngine:
         except Exception as e:
             errors.append(f"Memory shutdown error: {e}")
 
-    async def _safe_shutdown(self, name: str, component: Any) -> None:
+    async def _safe_shutdown(self, component: Any) -> None:
         """Safely shutdown a component."""
-        try:
-            if hasattr(component, "shutdown"):
-                await component.shutdown()
-            elif hasattr(component, "close"):
-                await component.close()
-        except Exception:
-            logger.exception("Error shutting down %s", name)
-            raise
+        if hasattr(component, "shutdown"):
+            await component.shutdown()
+        elif hasattr(component, "close"):
+            await component.close()
 
     async def reinitialize(self) -> None:
         """Reinitialize engine after shutdown."""
