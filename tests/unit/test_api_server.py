@@ -60,10 +60,10 @@ def test_root_endpoint_stopped(mock_engine, api_config):
 
 
 def test_lifespan_sets_engine_on_startup(mock_engine, api_config):
-    routes.engine = None
+    routes._engine[0] = None
     app = create_app(mock_engine, api_config)
     with TestClient(app):
-        assert routes.engine is mock_engine
+        assert routes._engine[0] is mock_engine
 
 
 @pytest.mark.asyncio
