@@ -6,20 +6,20 @@ with built-in memory management, task execution, module lifecycle, and more.
 
 __version__ = "0.4.6-dev"
 
+from .adapters import AdapterRegistry
+from .api import create_app
 from .core import (
-    CoreEngine,
     Config,
+    CoreEngine,
     EngineState,
     HealthStatus,
 )
-from .memory import MemoryManager, MemoryEntry
-from .modules import ModuleManager
-from .tasks import TaskManager, Task, Priority
-from .events import EventBus, Event
 from .decision import DecisionSystem
+from .events import Event, EventBus
+from .memory import MemoryEntry, MemoryManager
+from .modules import ModuleManager
 from .pipeline import InferencePipeline
-from .adapters import AdapterRegistry
-from .api import create_app
+from .tasks import Priority, Task, TaskManager
 
 __all__ = [
     "CoreEngine",

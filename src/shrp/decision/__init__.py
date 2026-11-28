@@ -1,12 +1,11 @@
 """SHRP Core - Decision Package."""
 
-from .system import DecisionSystem, DecisionBackend, RuleBasedBackend
 from .models import DecisionRequest, DecisionResult
+from .system import DecisionBackend, DecisionSystem
 
 __all__ = [
     "DecisionSystem",
     "DecisionBackend",
-    "RuleBasedBackend",
     "DecisionRequest",
     "DecisionResult",
 ]

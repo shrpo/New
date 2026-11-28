@@ -8,15 +8,13 @@ from uuid import UUID
 
 class SafeJSONEncoder(json.JSONEncoder):
     """JSON encoder that handles common non-serializable types."""
-    
+
     def default(self, obj: Any) -> Any:
         if isinstance(obj, datetime):
             return obj.isoformat()
         if isinstance(obj, UUID):
             return str(obj)
-        if isinstance(obj, set):
-            return list(obj)
-        if isinstance(obj, tuple):
+        if isinstance(obj, (set, tuple)):
             return list(obj)
         if isinstance(obj, bytes):
             return obj.decode("utf-8", errors="replace")
@@ -33,5 +31,5 @@ def safe_json_dumps(obj: Any, **kwargs: Any) -> str:
 
 
 def safe_json_loads(s: str, **kwargs: Any) -> Any:
-    """Deserialize from JSON."""
+    """Deserialize JSON safely."""
     return json.loads(s, **kwargs)

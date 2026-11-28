@@ -1,10 +1,13 @@
 """SHRP Core - Test Configuration."""
 
 import asyncio
-import pytest
-import tempfile
 import shutil
+import tempfile
 from pathlib import Path
+
+import pytest
+
+from shrp.core.config import Config, MemoryConfig, ModulesConfig, TasksConfig
 
 
 @pytest.fixture(scope="session")
@@ -26,8 +29,7 @@ def temp_dir():
 @pytest.fixture
 def test_config(temp_dir):
     """Create test configuration."""
-    from shrp.core.config import Config, MemoryConfig, TasksConfig, ModulesConfig
-    
+
     return Config(
         memory=MemoryConfig(
             database_path=str(temp_dir / "test_memory.db"),
@@ -43,3 +45,34 @@ def test_config(temp_dir):
             shutdown_timeout=2.0,
         ),
     )
+
+
+@pytest.fixture
+def task_config():
+    """Create a default TasksConfig for contract tests."""
+
+    return TasksConfig(
+        max_workers=1,
+        queue_size=10,
+        default_task_timeout=5.0,
+        result_ttl=3600.0,
+        max_results=10000,
+    )
+
+
+@pytest.fixture
+def task_config_factory():
+    """Factory for creating custom TasksConfig."""
+
+    def _create(**kwargs):
+        defaults = {
+            "max_workers": 1,
+            "queue_size": 10,
+            "default_task_timeout": 5.0,
+            "result_ttl": 3600.0,
+            "max_results": 10000,
+        }
+        defaults.update(kwargs)
+        return TasksConfig(**defaults)
+
+    return _create

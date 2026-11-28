@@ -1,26 +1,28 @@
 """SHRP Core - Core Package."""
 
-from .engine import CoreEngine, EngineState, HealthStatus, ShutdownResult
-from .config import Config, EngineConfig, MemoryConfig, ModulesConfig, TasksConfig, APIConfig
+import importlib
+from typing import Any
+
+from .config import APIConfig, Config, EngineConfig, MemoryConfig, ModulesConfig, TasksConfig
 from .exceptions import (
-    SHRPError,
+    AdapterError,
     ConfigurationError,
+    EventBusError,
     InitializationError,
+    InvalidPriorityError,
+    MemoryError,
     ModuleError,
     ModuleInitError,
     ModuleShutdownError,
     ModuleStateError,
+    PipelineError,
+    QueueFullError,
+    SHRPError,
+    ShutdownError,
     TaskError,
-    TaskSubmitError,
     TaskExecutionError,
     TaskIdConflictError,
-    QueueFullError,
-    InvalidPriorityError,
-    MemoryError,
-    ShutdownError,
-    AdapterError,
-    EventBusError,
-    PipelineError,
+    TaskSubmitError,
 )
 
 __all__ = [
@@ -53,3 +55,14 @@ __all__ = [
     "EventBusError",
     "PipelineError",
 ]
+
+_ENGINE_EXPORTS = frozenset({"CoreEngine", "EngineState", "HealthStatus", "ShutdownResult"})
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily expose engine symbols to avoid a circular import with adapters."""
+    if name in _ENGINE_EXPORTS:
+        engine = importlib.import_module(".engine", __name__)
+        return getattr(engine, name)
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)

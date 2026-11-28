@@ -2,13 +2,13 @@
 
 from .bus import EventBus, Subscription
 from .models import (
+    EngineShutdownEvent,
     Event,
-    TaskStartedEvent,
-    TaskCompletedEvent,
-    TaskFailedEvent,
     ModuleInitializedEvent,
     ModuleShutdownEvent,
-    EngineShutdownEvent,
+    TaskCompletedEvent,
+    TaskFailedEvent,
+    TaskStartedEvent,
 )
 
 __all__ = [

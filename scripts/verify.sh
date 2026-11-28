@@ -53,7 +53,7 @@ run_check "Coverage (≥90%)" pytest --cov=src/shrp --cov-report=term-missing --
 run_check "Documentation Check" test -f docs/ARCHITECTURE.md -a -f docs/EXECUTION_ENGINE.md -a -f docs/MEMORY_MANAGER.md -a -f docs/MODULE_MANAGER.md -a -f docs/TASK_MANAGER.md -a -f docs/API_REFERENCE.md
 
 # 9. Test Count Integrity
-run_check "Test Count Integrity" bash -c 'pytest --collect-only -q 2>/dev/null | tail -1 | grep -E "^[0-9]+ passed"'
+run_check "Test Count Integrity" bash -c 'pytest --collect-only -q 2>/dev/null | tail -1 | grep -E "^[0-9]+ tests? collected"'
 
 echo "=== Verification Complete ==="
 if [ $FAILED -eq 0 ]; then

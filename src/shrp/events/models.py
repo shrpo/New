@@ -8,12 +8,13 @@ from uuid import uuid4
 @dataclass
 class Event:
     """Base event class."""
+
     event_type: str
     data: Any = None
     source: str = ""
     event_id: str = field(default_factory=lambda: str(uuid4()))
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         if not self.event_type:
             self.event_type = self.__class__.__name__
 
@@ -23,8 +24,8 @@ class Event:
 class TaskStartedEvent(Event):
     task_id: str = ""
     worker_id: str = ""
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "task.started"
 
@@ -33,8 +34,8 @@ class TaskStartedEvent(Event):
 class TaskCompletedEvent(Event):
     task_id: str = ""
     result: Any = None
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "task.completed"
 
@@ -43,8 +44,8 @@ class TaskCompletedEvent(Event):
 class TaskFailedEvent(Event):
     task_id: str = ""
     error: str = ""
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "task.failed"
 
@@ -52,8 +53,8 @@ class TaskFailedEvent(Event):
 @dataclass
 class ModuleInitializedEvent(Event):
     module_id: str = ""
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "module.initialized"
 
@@ -61,8 +62,8 @@ class ModuleInitializedEvent(Event):
 @dataclass
 class ModuleShutdownEvent(Event):
     module_id: str = ""
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "module.shutdown"
 
@@ -70,7 +71,7 @@ class ModuleShutdownEvent(Event):
 @dataclass
 class EngineShutdownEvent(Event):
     reason: str = ""
-    
-    def __post_init__(self):
+
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.event_type = "engine.shutdown"

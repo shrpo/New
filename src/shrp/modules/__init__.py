@@ -1,8 +1,8 @@
 """SHRP Core - Modules Package."""
 
-from .manager import ModuleManager
-from .registry import ModuleRegistry, ModuleInfo
 from .lifecycle import ModuleState
+from .manager import ModuleManager
+from .registry import ModuleInfo, ModuleRegistry
 
 __all__ = [
     "ModuleManager",
