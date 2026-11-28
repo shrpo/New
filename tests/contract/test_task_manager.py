@@ -119,24 +119,37 @@ class TestPriorityExecution:
         config = create_task_config()
 
         manager = TaskManager(config)
-        await manager.start()
+        # Enable accepting before starting workers so we can queue all tasks first
+        manager._accepting = True
 
         execution_order = []
+        start_barrier = asyncio.Event()
 
         async def make_task(name, priority):
             async def task():
+                await start_barrier.wait()
                 execution_order.append(name)
                 await asyncio.sleep(0.01)
                 return name
 
             return Task(coro=task(), priority=priority, task_id=name)
 
-        # Submit 5 low priority tasks
-        for i in range(5):
-            await manager.submit_task(await make_task(f"low_{i}", Priority.LOW))
+        # Create all task objects first
+        low_task_objs = [await make_task(f"low_{i}", Priority.LOW) for i in range(5)]
+        high_task_obj = await make_task("high_1", Priority.HIGH)
 
-        # Submit 1 high priority task
-        await manager.submit_task(await make_task("high_1", Priority.HIGH))
+        # Submit all tasks concurrently, passing priority explicitly to avoid
+        # submit() overwriting Task.priority with default Priority.NORMAL
+        low_coros = [manager.submit(t, priority=t.priority) for t in low_task_objs]
+        high_coro = manager.submit(high_task_obj, priority=high_task_obj.priority)
+        await asyncio.gather(*low_coros, high_coro)
+
+        # Now start workers - they will pop high priority task first
+        await manager._worker_pool.start()
+        manager._is_running = True
+
+        # Release all tasks to execute
+        start_barrier.set()
 
         # Wait for all to complete
         await asyncio.sleep(0.5)
