@@ -1,6 +1,7 @@
 """Tests for DrainShutdown error/timeout/cancel paths."""
 
 import asyncio
+import logging
 
 import pytest
 
@@ -104,3 +105,37 @@ async def test_drain_cancellation_is_propagated(monkeypatch):
 
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(manager.shutdown(), TIMEOUT)
+
+
+@pytest.mark.asyncio
+async def test_worker_shutdown_timeout_cancels_busy_worker():
+    manager = TaskManager(make_config())
+    await manager.start()
+    started, release = asyncio.Event(), asyncio.Event()
+    try:
+        await _start_blocker(manager, started, release)
+
+        await asyncio.wait_for(manager._worker_pool.shutdown(worker_timeout=0.2), TIMEOUT)
+
+        assert manager._worker_pool.workers == []
+        # a cancelled in-flight task must not be left looking like it is still running
+        assert manager.get_task("blocker").status != TaskStatus.RUNNING
+    finally:
+        release.set()
+
+
+@pytest.mark.asyncio
+async def test_worker_shutdown_survives_queue_close_failure(monkeypatch, caplog):
+    manager = TaskManager(make_config())
+    await manager.start()
+
+    async def boom():
+        raise RuntimeError("close failed")  # noqa: TRY003
+
+    monkeypatch.setattr(manager._queue, "close", boom)
+
+    with caplog.at_level(logging.ERROR):
+        await asyncio.wait_for(manager._worker_pool.shutdown(worker_timeout=0.2), TIMEOUT)
+
+    assert "Failed to close queue during worker shutdown" in caplog.text
+    assert manager._worker_pool.workers == []
