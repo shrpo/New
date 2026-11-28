@@ -1,6 +1,27 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to SHRP Core are documented here.
+
+## [Unreleased]
+
+### Tests
+- Rollback: close-branch coverage restored (`b9ae04d`)
+- Drain shutdown: timeout, cancel and error paths covered (`5278c0b`)
+- WorkerPool: shutdown timeout and queue-close failure paths covered (`df64e5b`)
+
+### Removed
+- Leftover scratch script removed from repo root (`7eaef85`)
+
+### Coverage
+- Increased from 93% to 95% (measured: TOTAL 2094 statements, 113 missed = 94.6%)
+
+### Known issues (deferred)
+- **WorkerPool.shutdown()** always returns 0 although its docstring says it returns the count of cancelled tasks (`tasks/worker.py:266-281`).
+- **DrainShutdown.shutdown** uses `shutdown_timeout or self._default_timeout`, so 0 is treated as `None` (`tasks/shutdown.py:70`).
+- **WorkerPool.shutdown** uses `gather(return_exceptions=True)`, so a worker shutdown error is swallowed without logging (`tasks/worker.py:274-276`).
+- **Engine shutdown** gives "other components" a shared 20% budget of the shutdown timeout; with the default 30 s the first component (adapters) gets ~1 s and may report a false timeout (`core/engine.py:275,289`).
+- **Context cleanup** (audit item F-11) and deeper health checks (e.g. MemoryManager connectivity) were planned but not implemented or verified.
+- **Weakest coverage**: `events/models.py` (75%), `pipeline/engine.py` (84%), `api/routes.py` (86%), `core/__init__.py` (85%), `memory/serialization.py` (86%).
 
 ## [0.4.7] - 2026-11-28
 
@@ -19,7 +40,7 @@ All notable changes to SHRP Core are documented here.
 - Independent verification script (scripts/verify.sh)
 
 ### Core Engine
-- Transactional shutdown with proper ordering (tasks â†' modules â†' memory)
+- Transactional shutdown with proper ordering (tasks �' modules �' memory)
 - Re-initialization guard preventing restart after failed shutdown
 - Concurrent shutdown lock (_shutdown_lock)
 - Health monitoring with component-level checks
@@ -40,7 +61,7 @@ All notable changes to SHRP Core are documented here.
 - Priority queue with wrapped-task accounting (queued + wrapped)
 - Worker readiness handshake eliminating \"accepted but no worker\"
 - Drain shutdown waiting for ALL tasks (eliminates 50/50 hang)
-- Ghost task prevention: validate â†' reserve ID â†' queue with full rollback
+- Ghost task prevention: validate �' reserve ID �' queue with full rollback
 - Result store with TTL cleanup on WRITE (not lazy on submit)
 - Timeout distinction: asyncio.TimeoutError vs task-raised TimeoutError
 - BaseException handling preventing RUNNING state leak
