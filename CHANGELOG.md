@@ -1,6 +1,14 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to SHRP Core are documented here.
+
+## [0.4.7] - 2026-11-28
+
+### Fixed
+- **Bug a:** Rollback now calls ModuleManager.shutdown_all() when initialization fails after modules
+- **Bug b:** Concurrent shutdown calls now return the same ShutdownResult; caller cancellation doesn't cancel shutdown
+- **Bug c:** Component shutdown is now sequential in defined order with deadline-based per-component timeout; errors map to correct component even when prior component lacks shutdown method
+- **Bug d:** Consolidated ShutdownResult to single definition in 	asks.models.py with backward-compatible cancelled_tasks property
 
 ## [0.4.6] - 2026-11-28
 
@@ -8,31 +16,31 @@ All notable changes to SHRP Core are documented here.
 - Complete rewrite of core infrastructure with fixes from v0.4.5 audit
 - Persistent development environment (not in %TEMP%)
 - Versioned snapshots after each development stage
-- Independent verification script (`scripts/verify.sh`)
+- Independent verification script (scripts/verify.sh)
 
 ### Core Engine
-- Transactional shutdown with proper ordering (tasks â†’ modules â†’ memory)
+- Transactional shutdown with proper ordering (tasks â†' modules â†' memory)
 - Re-initialization guard preventing restart after failed shutdown
-- Concurrent shutdown lock (`_shutdown_lock`)
+- Concurrent shutdown lock (_shutdown_lock)
 - Health monitoring with component-level checks
 
 ### Memory Manager
 - SQLite with connection pooling and per-connection locks
-- `BEGIN IMMEDIATE` transactions for write safety
+- BEGIN IMMEDIATE transactions for write safety
 - SafeJSONEncoder handling datetime, UUID, tuples, sets, bytes
 - No import-time side effects (DB initialized on demand)
 
 ### Module Manager
-- Initialization lock preventing concurrent `initialize_all()`
+- Initialization lock preventing concurrent initialize_all()
 - Dependency-aware topological sort for init order
-- Guaranteed rollback catching `BaseException` (CancelledError, KeyboardInterrupt)
+- Guaranteed rollback catching BaseException (CancelledError, KeyboardInterrupt)
 - Partial initialization cleanup via try/finally
 
 ### Task Manager
 - Priority queue with wrapped-task accounting (queued + wrapped)
-- Worker readiness handshake eliminating "accepted but no worker"
+- Worker readiness handshake eliminating \"accepted but no worker\"
 - Drain shutdown waiting for ALL tasks (eliminates 50/50 hang)
-- Ghost task prevention: validate â†’ reserve ID â†’ queue with full rollback
+- Ghost task prevention: validate â†' reserve ID â†' queue with full rollback
 - Result store with TTL cleanup on WRITE (not lazy on submit)
 - Timeout distinction: asyncio.TimeoutError vs task-raised TimeoutError
 - BaseException handling preventing RUNNING state leak
@@ -47,7 +55,7 @@ All notable changes to SHRP Core are documented here.
 - 90% coverage requirement
 
 ### Documentation
-- All docs in `docs/` tracked by Git
+- All docs in docs/ tracked by Git
 - Architecture, component, and API documentation
 - Markdown formatting fixes (no escaped characters)
 

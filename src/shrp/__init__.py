@@ -4,7 +4,7 @@ SHRP Core provides a modular, extensible foundation for building AI systems
 with built-in memory management, task execution, module lifecycle, and more.
 """
 
-__version__ = "0.4.6"
+__version__ = "0.4.7"
 
 from .adapters import AdapterRegistry
 from .api import create_app
