@@ -189,7 +189,11 @@ class TestPriorityExecution:
         # Total pending = 3 (1 running + 2 wrapped) or (0 queued + 3 wrapped)
         # Either way, 4th should be rejected because queue_size=3
         with pytest.raises(QueueFullError):
-            await manager.submit(blocking_task(), task_id="task_4")
+            coro4 = blocking_task()
+            try:
+                await manager.submit(coro4, task_id="task_4")
+            finally:
+                coro4.close()
 
         # Cleanup
         block.set()
@@ -211,12 +215,20 @@ class TestGhostTaskPrevention:
             return "done"
 
         # Submit first task
-        task_info = await manager.submit(dummy_task(), task_id="same_id")
-        assert task_info.status == TaskStatus.QUEUED
+        coro = dummy_task()
+        try:
+            task_info = await manager.submit(coro, task_id="same_id")
+            assert task_info.status == TaskStatus.QUEUED
 
-        # Try to submit with same ID
-        with pytest.raises(TaskIdConflictError):
-            await manager.submit(dummy_task(), task_id="same_id")
+            # Try to submit with same ID
+            coro2 = dummy_task()
+            try:
+                with pytest.raises(TaskIdConflictError):
+                    await manager.submit(coro2, task_id="same_id")
+            finally:
+                coro2.close()
+        finally:
+            coro.close()
 
         # Verify only one entry in registry
         assert "same_id" in manager._registry
@@ -235,8 +247,12 @@ class TestGhostTaskPrevention:
         async def dummy_task():
             return "done"
 
-        with pytest.raises(InvalidPriorityError):
-            await manager.submit(dummy_task(), priority="invalid")
+        coro = dummy_task()
+        try:
+            with pytest.raises(InvalidPriorityError):
+                await manager.submit(coro, priority="invalid")
+        finally:
+            coro.close()
 
         # No registry entry should exist
         assert len(manager._registry) == 0
@@ -350,7 +366,7 @@ class TestCancellationHandling:
         await asyncio.sleep(0.05)
 
         # Cancel the task
-        manager.cancel_task("cancelled")
+        await manager.cancel_task("cancelled")
 
         await asyncio.sleep(0.1)
 

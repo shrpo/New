@@ -191,16 +191,20 @@ class Worker:
         """Shutdown worker gracefully."""
         self._shutdown = True
         # Wake the worker if it is blocked waiting for a task so it can exit
-        with contextlib.suppress(Exception):
+        try:
             await self._queue.close()
+        except Exception:
+            import logging; logging.getLogger(__name__).exception('Failed to close queue during worker shutdown')
 
         if self._task:
             try:
                 await asyncio.wait_for(self._task, timeout=worker_timeout)
             except TimeoutError:
                 self._task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
+                try:
                     await self._task
+                except asyncio.CancelledError:
+                    import logging; logging.getLogger(__name__).debug('Worker task cancelled during shutdown')
             self._task = None
 
     @property
