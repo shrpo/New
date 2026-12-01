@@ -45,8 +45,9 @@ async def test_cancelled_queued_task_is_not_executed():
         await manager.submit_task(Task(coro=victim(), priority=Priority.LOW, task_id="victim"))
         assert await manager.cancel_task("victim") is True
         release.set()
-        await asyncio.wait_for(manager.shutdown(timeout=3.0), TIMEOUT)
+        result = await asyncio.wait_for(manager.shutdown(timeout=3.0), TIMEOUT)
 
+        assert result.success is True
         assert ran == []
         assert manager.get_task("victim").status == TaskStatus.CANCELLED
     finally:

@@ -4,6 +4,17 @@ All notable changes to SHRP Core are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- Tasks cancelled while queued are no longer executed by workers (`tasks/worker.py`).
+- `ModuleManager.initialize(module_id)` no longer deadlocks when modules are not yet initialized (`modules/manager.py`).
+- Drain shutdown now stops the workers: it closes the queue and shuts the worker pool down (`tasks/shutdown.py`).
+
+### Added
+- `TaskManager.wait_for_completion(task_id, timeout)`: waits for a task to finish, returns its result or raises its error.
+
+### Changed
+- After a drain shutdown, workers that are still busy are cancelled after at most 2 s.
+
 ### Tests
 - Rollback: close-branch coverage restored (`b9ae04d`)
 - Drain shutdown: timeout, cancel and error paths covered (`5278c0b`)
@@ -22,6 +33,9 @@ All notable changes to SHRP Core are documented here.
 - **Engine shutdown** gives "other components" a shared 20% budget of the shutdown timeout; with the default 30 s the first component (adapters) gets ~1 s and may report a false timeout (`core/engine.py:275,289`).
 - **Context cleanup** (audit item F-11) and deeper health checks (e.g. MemoryManager connectivity) were planned but not implemented or verified.
 - **Weakest coverage**: `events/models.py` (75%), `pipeline/engine.py` (84%), `api/routes.py` (86%), `core/__init__.py` (85%), `memory/serialization.py` (86%).
+- **TaskManager.wait_for_result** is synchronous and does not wait; use `wait_for_completion`.
+- **wait_for_completion** returns `None` for a cancelled task instead of raising.
+- **Engine shutdown** does not pass its timeout down to `TaskManager.shutdown`.
 
 ## [0.4.7] - 2026-11-28
 
