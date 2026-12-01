@@ -1,5 +1,6 @@
 """SHRP Core - Task Manager with PriorityQueue and WorkerPool."""
 
+import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable
@@ -205,6 +206,26 @@ class TaskManager:
             raise TaskTimeoutError(task_id)
 
         raise TaskTimeoutError(task_id)
+
+    async def wait_for_completion(self, task_id: str, timeout: float | None = None) -> Any:
+        """Wait until a task reaches a final state; return its result or raise its error."""
+
+        async def _wait() -> TaskInfo:
+            while True:
+                info = self._registry.get(task_id)
+                if info is None:
+                    raise TaskNotFoundError(task_id)
+                if info.status in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
+                    return info
+                await asyncio.sleep(0.01)
+
+        try:
+            done = await asyncio.wait_for(_wait(), timeout)
+        except TimeoutError:
+            raise TaskTimeoutError(task_id) from None
+        if done.error is not None:
+            raise done.error
+        return done.result
 
     async def cancel_task(self, task_id: str) -> bool:
         """Cancel a task by ID."""

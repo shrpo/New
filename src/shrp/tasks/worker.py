@@ -119,11 +119,22 @@ class Worker:
         """Get next task from queue."""
         return await self._queue.pop()
 
+    async def _discard_cancelled(self, task: Task) -> None:
+        """Drop a task cancelled while queued: never run it, but release its queue slot."""
+        close = getattr(task.coro, "close", None)
+        if close is not None:
+            close()
+        await self._queue.task_completed()
+
     async def _execute_task(self, task: Task) -> None:
         """Execute a single task."""
         task_info = self._registry.get(task.task_id)
         if not task_info:
             logger.warning(f"Task {task.task_id} not in registry, skipping")
+            return
+
+        if task_info.status == TaskStatus.CANCELLED:
+            await self._discard_cancelled(task)
             return
 
         self._current_task = task_info

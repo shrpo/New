@@ -160,8 +160,9 @@ class ModuleManager:
                 await self._initialize_module(module_id)
                 return
 
-            # Otherwise initialize all
-            await self.initialize_all()
+        # Not initialized yet: initialize_all() takes the lock itself, and
+        # asyncio.Lock is not re-entrant, so it must be called outside the lock.
+        await self.initialize_all()
 
     async def shutdown_all(self) -> None:
         """Shutdown all modules in reverse initialization order."""

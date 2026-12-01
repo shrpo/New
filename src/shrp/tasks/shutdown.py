@@ -95,6 +95,10 @@ class DrainShutdown:
             # Wait for workers to finish current tasks
             await self._wait_for_workers(timeout, stats)
 
+            # Stop the workers too: idle ones block on queue.pop() forever otherwise.
+            await self._queue.close()
+            await self._worker_pool.shutdown(worker_timeout=min(timeout, 2.0))
+
             success = not stats.timed_out and len(errors) == 0
 
             logger.info(
