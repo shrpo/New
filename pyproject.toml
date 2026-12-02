@@ -48,6 +48,7 @@ test = [
     "pytest-cov>=4.1",
     "pytest-mock>=3.12",
 ]
+training = ["torch>=2.2,<3.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -122,5 +123,10 @@ exclude_lines = [
 
 [tool.pydantic-settings]
 env_file = ".env"
-env_file_encoding = "utf-8"
+env_file_encoding="utf-8"
 case_sensitive = false
+
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*"]
+ignore_missing_imports = true
+

@@ -20,9 +20,9 @@ run_check() {
     shift
     echo -e "${YELLOW}Running: $name${NC}"
     if "$@"; then
-        echo -e "${GREEN}✓ $name passed${NC}"
+        echo -e "${GREEN}âœ“ $name passed${NC}"
     else
-        echo -e "${RED}✗ $name failed${NC}"
+        echo -e "${RED}âœ— $name failed${NC}"
         FAILED=1
     fi
     echo ""
@@ -47,7 +47,16 @@ run_check "Integration Tests" pytest tests/integration -v --tb=short
 run_check "Contract Tests" pytest tests/contract -v --tb=short
 
 # 7. Coverage
-run_check "Coverage (≥90%)" pytest --cov=src/shrp --cov-report=term-missing --cov-fail-under=90
+if python -c "import torch" 2>/dev/null; then
+    TORCH_AVAILABLE=1
+else
+    TORCH_AVAILABLE=0
+fi
+if [ "$TORCH_AVAILABLE" -eq 1 ]; then
+    run_check "Coverage (â‰¥90%)" pytest --cov=src/shrp --cov-report=term-missing --cov-fail-under=90
+else
+    run_check "Coverage (â‰¥90%)" pytest --cov=src/shrp --cov-report=term-missing --cov-fail-under=90 --cov-config=.coveragerc-no-torch
+fi
 
 # 8. Documentation Check
 run_check "Documentation Check" test -f docs/ARCHITECTURE.md -a -f docs/EXECUTION_ENGINE.md -a -f docs/MEMORY_MANAGER.md -a -f docs/MODULE_MANAGER.md -a -f docs/TASK_MANAGER.md -a -f docs/API_REFERENCE.md

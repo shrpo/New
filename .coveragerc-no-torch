@@ -1,0 +1,17 @@
+﻿[run]
+source = src/shrp
+omit =
+    tests/*
+    */conftest.py
+    src/shrp/text/model.py
+    src/shrp/text/trainer.py
+    src/shrp/text/checkpoint.py
+
+[report]
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
