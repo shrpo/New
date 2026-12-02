@@ -3,6 +3,8 @@
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from shrp.text.config import TextConfig
+
 
 class EngineConfig(BaseSettings):
     """Core engine configuration."""
@@ -82,6 +84,7 @@ class Config(BaseSettings):
     modules: ModulesConfig = Field(default_factory=ModulesConfig)
     tasks: TasksConfig = Field(default_factory=TasksConfig)
     api: APIConfig = Field(default_factory=APIConfig)
+    text: TextConfig = Field(default_factory=TextConfig)
 
     @classmethod
     def load(cls) -> "Config":

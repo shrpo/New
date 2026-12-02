@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from shrp.core.config import Config, MemoryConfig, ModulesConfig, TasksConfig
+from shrp.text.config import TextConfig
 
 
 @pytest.fixture(scope="session")
@@ -44,6 +45,7 @@ def test_config(temp_dir):
             init_timeout=5.0,
             shutdown_timeout=2.0,
         ),
+        text=TextConfig(storage_path=str(temp_dir / "text_datasets")),
     )
 
 

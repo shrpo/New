@@ -54,6 +54,10 @@ logs/
 *.sqlite
 *.sqlite3
 
+# Text module data
+data/text/
+
+
 # Temporary
 tmp/
 temp/

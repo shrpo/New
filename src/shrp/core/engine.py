@@ -21,6 +21,7 @@ from shrp.pipeline.engine import InferencePipeline
 from shrp.tasks.manager import TaskManager
 from shrp.tasks.models import ShutdownResult
 from shrp.tasks.registry import CoroutineRegistry
+from shrp.text import TextManager
 
 from .config import Config
 
@@ -106,6 +107,10 @@ class CoreEngine:
             tasks = TaskManager(self._config.tasks)
             await tasks.start()
             self._components["tasks"] = tasks
+
+            text = TextManager(self._config.text.storage_path)
+            await text.initialize()
+            self._components["text"] = text
 
             registry = CoroutineRegistry(self._config.tasks.registry_config)
             registry.attach_task_manager(tasks)
@@ -202,6 +207,13 @@ class CoreEngine:
         cancelled_tasks = 0
         timed_out = False
 
+        if "text" in self._components:
+            try:
+                await self._components["text"].shutdown()
+            except Exception as e:
+                logger.warning("text shutdown failed: %s", e)
+                errors.append(f"Shutdown failed: text: {e}")
+
         if "tasks" in self._components:
             try:
                 self._components["tasks"].stop_accepting()
@@ -260,6 +272,7 @@ class CoreEngine:
             "events",
             "coroutine_registry",
             "modules",
+            "text",
         ]
         # Count only components that HAVE a shutdown method
         components_with_shutdown = [
