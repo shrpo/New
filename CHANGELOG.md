@@ -4,6 +4,8 @@ All notable changes to SHRP Core are documented here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
 ### Fixed
 - Tasks cancelled while queued are no longer executed by workers (`tasks/worker.py`).
 - `ModuleManager.initialize(module_id)` no longer deadlocks when modules are not yet initialized (`modules/manager.py`).

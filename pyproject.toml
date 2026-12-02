@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shrp-core"
-version = "0.4.7"
+version = "0.5.0"
 description = "SHRP Core - AI Infrastructure Kernel"
 readme = "README.md"
 license = {text = "MIT"}
