@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from shrp import __version__
 from shrp.core.config import APIConfig
 from shrp.core.engine import CoreEngine
+from shrp.text.routes import router as text_router
 
 from .routes import router, set_engine
 
@@ -50,6 +51,7 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
 
     # Include routes
     app.include_router(router, prefix="/api/v1")
+    app.include_router(text_router, prefix="/api/v1")
 
     @app.get("/")
     async def root() -> dict[str, Any]:
