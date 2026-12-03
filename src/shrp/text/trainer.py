@@ -9,6 +9,13 @@ import torch
 _MAX_EPOCHS = 3
 
 
+class TextTooShortError(ValueError):
+    """Raised when the dataset text is shorter than block_size + 1."""
+
+    def __init__(self, needed: int, got: int) -> None:
+        super().__init__(f"Text too short: need at least {needed} chars, got {got}")
+
+
 class TextTrainer:
     """Trains a CharGPT model on a text dataset."""
 
@@ -41,6 +48,9 @@ class TextTrainer:
 
         data = torch.tensor([stoi[ch] for ch in self.dataset_text], dtype=torch.long)
         n = len(data)
+
+        if n < block_size + 1:
+            raise TextTooShortError(block_size + 1, n)
 
         optimizer = torch.optim.Adam(self.model.parameters(), lr=0.001)
 
