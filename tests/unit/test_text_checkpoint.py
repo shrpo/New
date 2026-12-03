@@ -10,12 +10,12 @@ pytest.importorskip("torch")
 import torch
 
 from shrp.text.checkpoint import (
-    InvalidUUIDPathComponentError,
     load_checkpoint,
     save_checkpoint,
     validate_uuid_path_component,
 )
 from shrp.text.model import CharGPT
+from shrp.text.validation import InvalidUUIDError
 
 
 class FakeConfig:
@@ -52,10 +52,10 @@ class TestTextCheckpoint:
 
     def test_checkpoint_rejects_non_uuid_path(self):
         """Test that validate_uuid_path_component rejects non-UUID strings."""
-        with pytest.raises(InvalidUUIDPathComponentError):
+        with pytest.raises(InvalidUUIDError):
             validate_uuid_path_component("not-a-uuid")
 
-        with pytest.raises(InvalidUUIDPathComponentError):
+        with pytest.raises(InvalidUUIDError):
             validate_uuid_path_component("")
 
         validate_uuid_path_component(str(uuid4()))

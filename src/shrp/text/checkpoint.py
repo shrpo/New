@@ -7,12 +7,7 @@ from uuid import UUID
 
 import torch
 
-
-class InvalidUUIDPathComponentError(ValueError):
-    """Raised when a path component is not a valid UUID."""
-
-    def __init__(self, component: str) -> None:
-        super().__init__(f"Invalid UUID path component: {component}")
+from shrp.text.validation import validate_uuid
 
 
 def save_checkpoint(  # noqa: PLR0913, PLR0917
@@ -85,7 +80,4 @@ def load_checkpoint(model: torch.nn.Module, path: str | Path) -> None:
 
 def validate_uuid_path_component(component: str) -> None:
     """Reject non-UUID path components."""
-    try:
-        UUID(component)
-    except (ValueError, AttributeError) as exc:
-        raise InvalidUUIDPathComponentError(component) from exc
+    validate_uuid(component)

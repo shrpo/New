@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from shrp.text.manager import TextManager
 
 from shrp.text.schemas import TrainRequest
+from shrp.text.validation import validate_uuid
 
 _TORCH_NOT_INSTALLED_MSG = "torch is not installed; pip install -e .[training]"
 
@@ -32,14 +33,6 @@ class PromptCharNotInVocabError(ValueError):
         super().__init__(f"Prompt character not in vocab: {ch!r}")
 
 
-def _validate_uuid(component: str) -> None:
-    """Validate a UUID string, raising ValueError if invalid."""
-    try:
-        UUID(component)
-    except (ValueError, AttributeError) as exc:
-        raise ValueError(f"Invalid UUID: {component}") from exc  # noqa: TRY003
-
-
 async def train_text(  # noqa: PLR0913, PLR0917
     dataset_id: UUID,
     train_config: TrainRequest,
@@ -50,7 +43,7 @@ async def train_text(  # noqa: PLR0913, PLR0917
     checkpoint_dir: Path,
 ) -> dict:
     """Train a char-level GPT model on a dataset."""
-    _validate_uuid(str(dataset_id))
+    validate_uuid(str(dataset_id))
 
     cancel_event = threading.Event()
     if task_id in text_manager._cancel_events:
@@ -155,7 +148,7 @@ async def generate_text(  # noqa: PLR0913
     checkpoint_dir: Path,
 ) -> str:
     """Generate text from a trained model checkpoint."""
-    _validate_uuid(str(version_id))
+    validate_uuid(str(version_id))
 
     checkpoint_path = checkpoint_dir / f"{version_id}.pt"
     if not checkpoint_path.exists():
