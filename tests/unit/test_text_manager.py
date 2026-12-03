@@ -37,6 +37,58 @@ class TestTextManager:
         assert shrp.text.manager is not None
         assert not hasattr(shrp.text.manager, "torch")
 
+    @pytest.mark.asyncio
+    async def test_text_manager_train_generate_roundtrip(self, tmp_path):
+        """Test train tiny model, generate text, assert non-empty output."""
+        pytest.importorskip("torch")
+
+        from uuid import UUID, uuid4  # noqa: PLC0415
+
+        from shrp.text.coroutines import generate_text, train_text  # noqa: PLC0415
+
+        storage = tmp_path / "text_data"
+        manager = TextManager(storage)
+        await manager.initialize()
+
+        dataset_id = uuid4()
+        task_id = str(uuid4())
+        checkpoint_dir = storage / "checkpoints"
+
+        class FakeDatasetStore:
+            def get(self, _entry_id: str) -> str:
+                return "hello world hello world hello world"
+
+        class FakeTrainConfig:
+            block_size = 8
+            embedding_dim = 4
+            num_layers = 1
+            num_heads = 2
+
+        result = await train_text(
+            dataset_id=dataset_id,
+            train_config=FakeTrainConfig(),
+            task_manager=None,
+            task_id=task_id,
+            text_manager=manager,
+            dataset_store=FakeDatasetStore(),
+            checkpoint_dir=checkpoint_dir,
+        )
+
+        assert result["status"] == "completed"
+        version_id = result["version_id"]
+        assert version_id is not None
+
+        generated = await generate_text(
+            version_id=UUID(version_id),
+            prompt="hello",
+            max_new_tokens=5,
+            text_manager=manager,
+            checkpoint_dir=checkpoint_dir,
+        )
+
+        assert isinstance(generated, str)
+        assert len(generated) > 0
+
     def test_text_config_uses_tmp_path(self, test_config, temp_dir):
         """Test that test_config.text.storage_path is under tmp_path, not data/."""
         storage = test_config.text.storage_path

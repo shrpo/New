@@ -1,6 +1,8 @@
 """SHRP Core - Integration Tests."""
 
 import asyncio
+import contextlib
+from pathlib import Path
 
 import pytest
 
@@ -29,11 +31,64 @@ class TestFullIntegration:
             assert engine.get_component("decision") is not None
             assert engine.get_component("pipeline") is not None
             assert engine.get_component("adapters") is not None
+            assert engine.get_component("text") is not None
 
             # Health check
             health = engine.health_check()
             assert health.healthy
             assert all(health.components.values())
+
+    @pytest.mark.asyncio
+    async def test_shutdown_completes_while_training_runs(self, test_config):
+        """Test engine shutdown completes promptly while training runs."""
+        pytest.importorskip("torch")
+
+        from uuid import uuid4  # noqa: PLC0415
+
+        from shrp.text.coroutines import train_text  # noqa: PLC0415
+
+        async with CoreEngine(test_config) as engine:
+            text_manager = engine.get_component("text")
+            assert text_manager is not None
+
+            dataset_id = uuid4()
+            task_id = str(uuid4())
+
+            class FakeDatasetStore:
+                def get(self, _entry_id: str) -> str:
+                    return "hello world hello world hello world"
+
+            class FakeTrainConfig:
+                block_size = 8
+                embedding_dim = 4
+                num_layers = 1
+                num_heads = 2
+
+            training_task = asyncio.create_task(
+                train_text(
+                    dataset_id=dataset_id,
+                    train_config=FakeTrainConfig(),
+                    task_manager=None,
+                    task_id=task_id,
+                    text_manager=text_manager,
+                    dataset_store=FakeDatasetStore(),
+                    checkpoint_dir=Path(test_config.text.storage_path) / "checkpoints",
+                )
+            )
+
+            # Give training a moment to start
+            await asyncio.sleep(0.1)
+
+            # Shutdown while training is running
+            result = await asyncio.wait_for(engine.shutdown(), timeout=5.0)
+            assert result.success
+
+            # Text manager should have been shut down (active_training cleared)
+            assert text_manager._active_training is None
+
+            # Training task may be cancelled due to event loop shutdown; that's expected
+            with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+                await asyncio.wait_for(training_task, timeout=2.0)
 
     @pytest.mark.asyncio
     async def test_memory_through_engine(self, test_config):

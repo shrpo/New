@@ -117,6 +117,8 @@ class CoreEngine:
             await registry.initialize()
             self._components["coroutine_registry"] = registry
 
+            await text.register_coroutines(registry, tasks)
+
             events = EventBus()
             await events.start()
             self._components["events"] = events
