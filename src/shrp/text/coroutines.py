@@ -10,19 +10,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import torch
-
 if TYPE_CHECKING:
     from shrp.text.manager import TextManager
 
-from shrp.text.checkpoint import (
-    load_checkpoint,
-    save_checkpoint,
-    validate_uuid_path_component,
-)
-from shrp.text.model import CharGPT
 from shrp.text.schemas import TrainRequest
-from shrp.text.trainer import TextTrainer
+
+_TORCH_NOT_INSTALLED_MSG = "torch is not installed; pip install -e .[training]"
 
 
 class CheckpointNotFoundError(FileNotFoundError):
@@ -39,6 +32,14 @@ class PromptCharNotInVocabError(ValueError):
         super().__init__(f"Prompt character not in vocab: {ch!r}")
 
 
+def _validate_uuid(component: str) -> None:
+    """Validate a UUID string, raising ValueError if invalid."""
+    try:
+        UUID(component)
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"Invalid UUID: {component}") from exc  # noqa: TRY003
+
+
 async def train_text(  # noqa: PLR0913, PLR0917
     dataset_id: UUID,
     train_config: TrainRequest,
@@ -49,7 +50,7 @@ async def train_text(  # noqa: PLR0913, PLR0917
     checkpoint_dir: Path,
 ) -> dict:
     """Train a char-level GPT model on a dataset."""
-    validate_uuid_path_component(str(dataset_id))
+    _validate_uuid(str(dataset_id))
 
     cancel_event = threading.Event()
     if task_id in text_manager._cancel_events:
@@ -71,6 +72,18 @@ async def train_text(  # noqa: PLR0913, PLR0917
 
         if cancel_event.is_set():
             text_manager._progress[task_id] = {"status": "cancelled"}
+            return
+
+        try:
+            import torch  # noqa: F401, PLC0415, I001
+            from shrp.text.checkpoint import save_checkpoint  # noqa: PLC0415
+            from shrp.text.model import CharGPT  # noqa: PLC0415
+            from shrp.text.trainer import TextTrainer  # noqa: PLC0415
+        except ImportError:
+            text_manager._progress[task_id] = {
+                "status": "failed",
+                "error": _TORCH_NOT_INSTALLED_MSG,
+            }
             return
 
         vocab = sorted(set(text))
@@ -142,17 +155,25 @@ async def generate_text(  # noqa: PLR0913
     checkpoint_dir: Path,
 ) -> str:
     """Generate text from a trained model checkpoint."""
-    validate_uuid_path_component(str(version_id))
+    _validate_uuid(str(version_id))
 
     checkpoint_path = checkpoint_dir / f"{version_id}.pt"
     if not checkpoint_path.exists():
         raise CheckpointNotFoundError(version_id)
 
     def _generate() -> str:
+        try:
+            import torch  # noqa: F401, PLC0415, I001
+            from shrp.text.checkpoint import load_checkpoint  # noqa: PLC0415
+        except ImportError:
+            raise RuntimeError(_TORCH_NOT_INSTALLED_MSG) from None
+
         meta_path = checkpoint_path.with_suffix(".meta.json")
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         vocab_size = meta.get("vocab_size", 50)
         block_size = meta.get("block_size", 16)
+
+        from shrp.text.model import CharGPT  # noqa: PLC0415
 
         model = CharGPT(
             vocab_size=vocab_size,
