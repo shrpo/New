@@ -83,9 +83,9 @@ class TestTextRoutes:
 
     def test_xss_no_innerHTML(self):
         """HTML file must not use innerHTML for user text."""
-        from pathlib import Path
-
-        html = (Path(__file__).resolve().parents[2] / "src" / "shrp" / "text" / "static" / "index.html").read_text(encoding="utf-8")
+        base = Path(__file__).resolve().parents[2]
+        html_path = base / "src" / "shrp" / "text" / "static" / "index.html"
+        html = html_path.read_text(encoding="utf-8")
         assert "innerHTML" not in html
 
 
