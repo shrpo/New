@@ -32,7 +32,9 @@ _manager: list[TextManager | None] = [None]
 _task_manager: list[Any] = [None]
 
 
-def set_components(dataset: TextDataset, manager: TextManager, task_manager: Any = None) -> None:
+def set_components(
+    dataset: TextDataset | None, manager: TextManager | None, task_manager: Any = None
+) -> None:
     """Set shared components (called by engine)."""
     _dataset[0] = dataset
     _manager[0] = manager

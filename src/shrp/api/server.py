@@ -13,6 +13,7 @@ from shrp import __version__
 from shrp.core.config import APIConfig
 from shrp.core.engine import CoreEngine
 from shrp.text.routes import router as text_router
+from shrp.text.routes import set_components
 
 from .routes import router, set_engine
 
@@ -27,9 +28,14 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
         # Startup
         logger.info("API server starting...")
         set_engine(engine)
+        text_manager = engine.get_component("text")
+        task_manager = engine.get_component("tasks")
+        if text_manager is not None:
+            set_components(text_manager._dataset, text_manager, task_manager)
         yield
         # Shutdown
         logger.info("API server shutting down...")
+        set_components(None, None, None)
 
     app = FastAPI(
         title="SHRP Core API",
