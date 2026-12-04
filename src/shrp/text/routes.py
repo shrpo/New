@@ -1,30 +1,41 @@
 """SHRP Core - Text Module API Routes."""
 
 from datetime import datetime
-from uuid import UUID
+from typing import Any
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
+from shrp.text.coroutines import CheckpointNotFoundError
+from shrp.text.coroutines import train_text as train_coro
 from shrp.text.dataset import TextDataset
 from shrp.text.manager import TextManager
 from shrp.text.schemas import (
+    GenerateRequest,
+    GenerateResponse,
     TextDeleteResponse,
     TextEntryCreate,
     TextEntryResponse,
     TextListResponse,
+    TrainRequest,
+    TrainResponse,
 )
+from shrp.text.validation import validate_uuid
 
 router = APIRouter()
 
 _dataset: list[TextDataset | None] = [None]
 _manager: list[TextManager | None] = [None]
+_task_manager: list[Any] = [None]
 
 
-def set_components(dataset: TextDataset, manager: TextManager) -> None:
+def set_components(dataset: TextDataset, manager: TextManager, task_manager: Any = None) -> None:
     """Set shared components (called by engine)."""
     _dataset[0] = dataset
     _manager[0] = manager
+    if task_manager is not None:
+        _task_manager[0] = task_manager
 
 
 def _get_dataset() -> TextDataset:
@@ -37,6 +48,12 @@ def _get_manager() -> TextManager:
     if _manager[0] is None:
         raise HTTPException(status_code=503, detail="Text manager not available")
     return _manager[0]
+
+
+def _get_task_manager() -> Any:
+    if _task_manager[0] is None:
+        raise HTTPException(status_code=503, detail="Task manager not available")
+    return _task_manager[0]
 
 
 @router.post("/text/datasets", response_model=TextEntryResponse)
@@ -104,6 +121,85 @@ async def delete_dataset(entry_id: UUID) -> TextDeleteResponse:
     if not deleted:
         raise HTTPException(status_code=404, detail="Text entry not found")
     return TextDeleteResponse(id=entry_id, deleted=True)
+
+
+@router.post("/text/train", response_model=TrainResponse)
+async def train_text(request: TrainRequest) -> TrainResponse:
+    """Submit a training task. Only one training can run at a time."""
+    manager = _get_manager()
+    task_manager = _get_task_manager()
+
+    if manager._active_training is not None:
+        raise HTTPException(status_code=409, detail="Training already in progress")
+
+    task_id = str(uuid4())
+    manager._active_training = task_id
+
+    try:
+        coro = train_coro(
+            dataset_id=request.dataset_id,
+            train_config=request,
+            task_manager=task_manager,
+            task_id=task_id,
+            text_manager=manager,
+            dataset_store=manager._dataset,
+            checkpoint_dir=manager.storage_path / "checkpoints",
+        )
+
+        await task_manager.submit(coro, task_id=task_id, task_timeout=3600.0)
+    except Exception:
+        manager._active_training = None
+        raise
+
+    return TrainResponse(task_id=task_id)
+
+
+@router.get("/text/train/{task_id}/progress")
+async def train_progress(task_id: str) -> dict:
+    """Get training progress for a task."""
+    validate_uuid(task_id)
+    manager = _get_manager()
+    progress = manager.get_progress(task_id)
+    if progress is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return progress
+
+
+@router.post("/text/train/{task_id}/cancel")
+async def train_cancel(task_id: str) -> dict:
+    """Cancel a training task."""
+    validate_uuid(task_id)
+    manager = _get_manager()
+    cancelled = manager.cancel_training(task_id)
+    if not cancelled:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"cancelled": True}
+
+
+@router.post("/text/generate", response_model=GenerateResponse)
+async def generate_text(request: GenerateRequest) -> GenerateResponse:
+    """Generate text from a trained model checkpoint."""
+    # Lazy import to avoid torch dependency at module level
+    from shrp.text.checkpoint import (  # noqa: PLC0415
+        PromptCharNotInVocabError,
+        generate_from_checkpoint,
+    )
+
+    validate_uuid(str(request.version_id))
+    manager = _get_manager()
+
+    try:
+        generated = generate_from_checkpoint(
+            checkpoint_path=manager.storage_path / "checkpoints" / f"{request.version_id}.pt",
+            prompt=request.prompt,
+            max_new_tokens=request.max_new_tokens,
+        )
+    except CheckpointNotFoundError:
+        raise HTTPException(status_code=404, detail="Checkpoint not found") from None
+    except PromptCharNotInVocabError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+
+    return GenerateResponse(generated_text=generated)
 
 
 @router.get("/text/", response_class=HTMLResponse)
