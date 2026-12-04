@@ -7,7 +7,7 @@ pytest.importorskip("torch")
 import threading
 from uuid import uuid4
 
-from shrp.text.coroutines import train_text
+from shrp.text.coroutines import CheckpointNotFoundError, generate_text, train_text
 from shrp.text.manager import TextManager
 
 
@@ -149,3 +149,22 @@ class TestTextCoroutines:
 
         assert result["status"] == "failed"
         assert text_manager._active_training is None
+
+    @pytest.mark.asyncio
+    async def test_generate_text_checkpoint_not_found(self, tmp_path):
+        """Test generate_text raises CheckpointNotFoundError for a missing checkpoint."""
+        version_id = uuid4()
+        checkpoint_dir = tmp_path / "checkpoints"
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+        text_manager = TextManager(tmp_path / "text_data")
+        await text_manager.initialize()
+
+        with pytest.raises(CheckpointNotFoundError):
+            await generate_text(
+                version_id=version_id,
+                prompt="hi",
+                max_new_tokens=1,
+                text_manager=text_manager,
+                checkpoint_dir=checkpoint_dir,
+            )
