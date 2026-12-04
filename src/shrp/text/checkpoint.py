@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-import torch
-
 from shrp.text.validation import validate_uuid
+
+if TYPE_CHECKING:
+    import torch
 
 _TORCH_NOT_INSTALLED_MSG = "torch is not installed; pip install -e .[training]"
 
@@ -36,6 +37,8 @@ def save_checkpoint(  # noqa: PLR0913, PLR0917
     """Save model state_dict and metadata to disk."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+
+    import torch  # noqa: PLC0415
 
     torch.save(model.state_dict(), str(path))
 
@@ -85,6 +88,8 @@ def _config_attr(config: object, *names: str) -> object | None:
 def load_checkpoint(model: torch.nn.Module, path: str | Path) -> None:
     """Load model state_dict from disk."""
     path = Path(path)
+    import torch  # noqa: PLC0415
+
     state_dict = torch.load(str(path), weights_only=True)
     model.load_state_dict(state_dict)
 
@@ -104,6 +109,8 @@ def generate_from_checkpoint(  # noqa: PLR0913
         from shrp.text.model import CharGPT  # noqa: PLC0415
     except ImportError:
         raise RuntimeError(_TORCH_NOT_INSTALLED_MSG) from None
+
+    import torch  # noqa: PLC0415
 
     checkpoint_path = Path(checkpoint_path)
     meta_path = checkpoint_path.with_suffix(".meta.json")
