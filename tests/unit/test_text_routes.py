@@ -113,6 +113,7 @@ class TestTextTrainRoutes:
 
     def test_train_endpoint(self, train_client):
         """Test POST /api/v1/text/train submits training task."""
+        pytest.importorskip("torch")
         client, manager, task_manager = train_client
         resp = client.post(
             "/api/v1/text/train",
@@ -170,6 +171,7 @@ class TestTextTrainRoutes:
 
     def test_one_training_at_a_time_409(self, train_client):
         """Test that only one training can run at a time (returns 409)."""
+        pytest.importorskip("torch")
         client, manager, _ = train_client
         manager._active_training = "existing-task-id"
         resp = client.post(
@@ -236,6 +238,7 @@ class TestTextGenerateRoutes:
 
     def test_generate_endpoint(self, generate_client):
         """Test POST /api/v1/text/generate returns generated text."""
+        pytest.importorskip("torch")
         client, manager = generate_client
         with patch("shrp.text.checkpoint.generate_from_checkpoint") as mock_generate:
             mock_generate.return_value = "hello world generated text"
@@ -267,6 +270,7 @@ class TestTextGenerateRoutes:
 
     def test_generate_endpoint_prompt_char_not_in_vocab(self, generate_client):
         """Test POST /api/v1/text/generate returns 422 for prompt char not in vocab."""
+        pytest.importorskip("torch")
         client, _ = generate_client
         with patch("shrp.text.checkpoint.generate_from_checkpoint") as mock_generate:
             mock_generate.side_effect = PromptCharNotInVocabError("😀")
@@ -283,6 +287,7 @@ class TestTextGenerateRoutes:
 
     def test_generate_endpoint_checkpoint_not_found(self, generate_client):
         """Test POST /api/v1/text/generate returns 404 for missing checkpoint."""
+        pytest.importorskip("torch")
         client, _ = generate_client
         with patch("shrp.text.checkpoint.generate_from_checkpoint") as mock_generate:
             mock_generate.side_effect = CheckpointNotFoundError(
