@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text Module</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+section { border: 1px solid #ccc; padding: 12px; margin-bottom: 12px; }
+h2 { margin-top: 0; }
+</style>
+</head>
+<body>
+<section id="data">
+<h2>Data</h2>
+<ul id="data-list"></ul>
+<input id="data-input" type="text">
+<button id="data-add">Add</button>
+</section>
+<section id="train">
+<h2>Train</h2>
+<button id="train-start">Train</button>
+<div id="train-status"></div>
+</section>
+<section id="try">
+<h2>Try</h2>
+<input id="try-prompt" type="text">
+<button id="try-gen">Generate</button>
+<div id="try-output"></div>
+</section>
+<script>
+const API = "/api/v1/text";
+
+function renderData(items) {
+  const list = document.getElementById("data-list");
+  list.textContent = "";
+  items.forEach(function (it) {
+    const li = document.createElement("li");
+    li.textContent = it.preview || it.text || "";
+    list.appendChild(li);
+  });
+}
+
+async function pollData() {
+  try {
+    const r = await fetch(API + "/datasets");
+    if (r.ok) {
+      const data = await r.json();
+      renderData(data);
+    }
+  } catch (e) {}
+}
+
+async function addData() {
+  const input = document.getElementById("data-input");
+  await fetch(API + "/datasets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: input.value }),
+  });
+  input.value = "";
+  pollData();
+}
+
+document.getElementById("data-add").addEventListener("click", addData);
+
+async function pollTrain() {
+  const el = document.getElementById("train-status");
+  el.textContent = "idle";
+}
+
+document.getElementById("train-start").addEventListener("click", async function () {
+  const r = await fetch(API + "/train", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dataset_id: "00000000-0000-0000-0000-000000000001" }),
+  });
+  const data = await r.json();
+  const id = data.task_id;
+  const status = document.getElementById("train-status");
+  const iv = setInterval(async function () {
+    const pr = await fetch(API + "/train/" + id + "/progress");
+    if (pr.ok) {
+      const p = await pr.json();
+      status.textContent = JSON.stringify(p);
+    }
+  }, 1000);
+});
+
+async function tryGen() {
+  const prompt = document.getElementById("try-prompt").value;
+  const out = document.getElementById("try-output");
+  const r = await fetch(API + "/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ version_id: "00000000-0000-0000-0000-000000000001", prompt: prompt }),
+  });
+  if (r.ok) {
+    const data = await r.json();
+    out.textContent = data.generated_text;
+  } else {
+    out.textContent = "error";
+  }
+}
+
+document.getElementById("try-gen").addEventListener("click", tryGen);
+
+setInterval(pollData, 1000);
+setInterval(pollTrain, 1000);
+pollData();
+</script>
+</body>
+</html>

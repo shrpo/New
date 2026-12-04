@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -222,4 +223,5 @@ async def generate_text(request: GenerateRequest) -> GenerateResponse:
 @router.get("/text/", response_class=HTMLResponse)
 async def text_page() -> HTMLResponse:
     """Serve the text module HTML page (Phase 6)."""
-    raise HTTPException(status_code=501, detail="HTML page deferred to Phase 6")
+    html_path = Path(__file__).parent / "static" / "index.html"
+    return HTMLResponse(content=html_path.read_text(encoding="utf-8"))

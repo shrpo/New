@@ -73,10 +73,20 @@ class TestTextRoutes:
         resp = client[0].delete("/api/v1/text/datasets/00000000-0000-0000-0000-000000000001")
         assert resp.status_code in (200, 404)
 
-    def test_text_html_page_deferred(self, client):
-        """Test /text/ returns 501 (deferred to Phase 6)."""
+    def test_text_html_page(self, client):
+        """Test /text/ returns HTML page with Data/Train/Try sections."""
         resp = client[0].get("/api/v1/text/")
-        assert resp.status_code == HTTP_501
+        assert resp.status_code == HTTP_200
+        assert "Data" in resp.text
+        assert "Train" in resp.text
+        assert "Try" in resp.text
+
+    def test_xss_no_innerHTML(self):
+        """HTML file must not use innerHTML for user text."""
+        from pathlib import Path
+
+        html = (Path(__file__).resolve().parents[2] / "src" / "shrp" / "text" / "static" / "index.html").read_text(encoding="utf-8")
+        assert "innerHTML" not in html
 
 
 class TestTextTrainRoutes:
