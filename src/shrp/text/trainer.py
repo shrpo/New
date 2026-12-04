@@ -1,10 +1,18 @@
 """SHRP Core - Text Trainer."""
 
+from __future__ import annotations
+
 import threading
+import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import torch
+
+from shrp.text.checkpoint import save_checkpoint
+
+_TORCH_NOT_INSTALLED_MSG = "torch is not installed; pip install -e .[training]"
 
 _MAX_EPOCHS = 3
 
@@ -54,17 +62,22 @@ class TextTrainer:
 
         optimizer = torch.optim.Adam(self.model.parameters(), lr=0.001)
 
+        self.cancelled = False
         try:
             epoch = 0
             step = 0
             while epoch < _MAX_EPOCHS:
                 if self.cancel_event.is_set():
+                    self.cancelled = True
                     break
                 ix = torch.randint(0, max(1, n - block_size), (batch_size,))
                 x = torch.stack([data[i : i + block_size] for i in ix])
                 y = torch.stack([data[i + 1 : i + block_size + 1] for i in ix])
 
                 logits, loss = self.model(x, y)
+                if self.cancel_event.is_set():
+                    self.cancelled = True
+                    break
                 optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
@@ -74,3 +87,62 @@ class TextTrainer:
                 epoch += 1
         finally:
             self.cancel_event.set()
+
+
+def run_training(  # noqa: PLR0913
+    text: str,
+    train_config: Any,
+    checkpoint_dir: str | Path,
+    cancel_event: threading.Event,
+    progress_callback: Callable[[dict], None],
+) -> dict:
+    """Run the torch training loop and save a checkpoint.
+
+    Returns a status dict: {"status": "completed", "version_id": str}
+    or {"status": "cancelled"}.
+    """
+    from shrp.text.model import CharGPT  # noqa: PLC0415
+
+    vocab = sorted(set(text))
+    model = CharGPT(
+        vocab_size=len(vocab),
+        block_size=train_config.block_size,
+        embedding_dim=train_config.embedding_dim,
+        num_layers=train_config.num_layers,
+        num_heads=train_config.num_heads,
+        seed=42,
+    )
+
+    class _TrainConfig:
+        seed = 42
+        default_block_size = train_config.block_size
+
+    trainer = TextTrainer(
+        model=model,
+        dataset_text=text,
+        config=_TrainConfig(),
+        cancel_event=cancel_event,
+        deterministic=True,
+    )
+
+    trainer.train(progress_callback)
+
+    if getattr(trainer, "cancelled", False):
+        return {"status": "cancelled"}
+
+    version_id = uuid.uuid4()
+    checkpoint_path = Path(checkpoint_dir) / f"{version_id}.pt"
+    save_checkpoint(
+        model,
+        version_id,
+        checkpoint_path,
+        train_config,
+        vocab_size=len(vocab),
+        block_size=train_config.block_size,
+        embedding_dim=train_config.embedding_dim,
+        num_layers=train_config.num_layers,
+        num_heads=train_config.num_heads,
+        vocab_chars=vocab,
+    )
+
+    return {"status": "completed", "version_id": str(version_id)}

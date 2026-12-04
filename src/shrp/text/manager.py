@@ -92,7 +92,6 @@ class TextManager:
         """Shutdown: cancel all running training, clear progress."""
         for event in self._cancel_events.values():
             event.set()
-        self._progress.clear()
         self._active_training = None
         self._initialized = False
 

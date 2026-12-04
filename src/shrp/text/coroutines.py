@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
-import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -16,21 +14,12 @@ if TYPE_CHECKING:
 from shrp.text.schemas import TrainRequest
 from shrp.text.validation import validate_uuid
 
-_TORCH_NOT_INSTALLED_MSG = "torch is not installed; pip install -e .[training]"
-
 
 class CheckpointNotFoundError(FileNotFoundError):
     """Raised when a checkpoint is not found."""
 
     def __init__(self, version_id: UUID) -> None:
         super().__init__(f"Checkpoint not found: {version_id}")
-
-
-class PromptCharNotInVocabError(ValueError):
-    """Raised when a prompt character is not in the model vocabulary."""
-
-    def __init__(self, ch: str) -> None:
-        super().__init__(f"Prompt character not in vocab: {ch!r}")
 
 
 async def train_text(  # noqa: PLR0913, PLR0917
@@ -67,39 +56,7 @@ async def train_text(  # noqa: PLR0913, PLR0917
             text_manager._progress[task_id] = {"status": "cancelled"}
             return
 
-        try:
-            import torch  # noqa: F401, PLC0415, I001
-            from shrp.text.checkpoint import save_checkpoint  # noqa: PLC0415
-            from shrp.text.model import CharGPT  # noqa: PLC0415
-            from shrp.text.trainer import TextTrainer  # noqa: PLC0415
-        except ImportError:
-            text_manager._progress[task_id] = {
-                "status": "failed",
-                "error": _TORCH_NOT_INSTALLED_MSG,
-            }
-            return
-
-        vocab = sorted(set(text))
-        model = CharGPT(
-            vocab_size=len(vocab),
-            block_size=train_config.block_size,
-            embedding_dim=train_config.embedding_dim,
-            num_layers=train_config.num_layers,
-            num_heads=train_config.num_heads,
-            seed=42,
-        )
-
-        class _TrainConfig:
-            seed = 42
-            default_block_size = train_config.block_size
-
-        trainer = TextTrainer(
-            model=model,
-            dataset_text=text,
-            config=_TrainConfig(),
-            cancel_event=cancel_event,
-            deterministic=True,
-        )
+        from shrp.text.trainer import run_training  # noqa: PLC0415
 
         def callback(progress: dict) -> None:
             text_manager._progress[task_id] = {
@@ -109,27 +66,14 @@ async def train_text(  # noqa: PLR0913, PLR0917
                 "loss": progress["loss"],
             }
 
-        trainer.train(callback)
-
-        version_id = uuid.uuid4()
-        checkpoint_path = checkpoint_dir / f"{version_id}.pt"
-        save_checkpoint(
-            model,
-            version_id,
-            checkpoint_path,
-            train_config,
-            vocab_size=len(vocab),
-            block_size=train_config.block_size,
-            embedding_dim=train_config.embedding_dim,
-            num_layers=train_config.num_layers,
-            num_heads=train_config.num_heads,
-            vocab_chars=vocab,
+        result = run_training(
+            text=text,
+            train_config=train_config,
+            checkpoint_dir=checkpoint_dir,
+            cancel_event=cancel_event,
+            progress_callback=callback,
         )
-
-        text_manager._progress[task_id] = {
-            "status": "completed",
-            "version_id": str(version_id),
-        }
+        text_manager._progress[task_id] = result
 
     try:
         await asyncio.to_thread(_train)
@@ -155,40 +99,12 @@ async def generate_text(  # noqa: PLR0913
         raise CheckpointNotFoundError(version_id)
 
     def _generate() -> str:
-        try:
-            import torch  # noqa: F401, PLC0415, I001
-            from shrp.text.checkpoint import load_checkpoint  # noqa: PLC0415
-        except ImportError:
-            raise RuntimeError(_TORCH_NOT_INSTALLED_MSG) from None
+        from shrp.text.checkpoint import generate_from_checkpoint  # noqa: PLC0415
 
-        meta_path = checkpoint_path.with_suffix(".meta.json")
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        vocab_size = meta.get("vocab_size", 50)
-        block_size = meta.get("block_size", 16)
-
-        from shrp.text.model import CharGPT  # noqa: PLC0415
-
-        model = CharGPT(
-            vocab_size=vocab_size,
-            block_size=block_size,
-            embedding_dim=meta.get("embedding_dim", 8),
-            num_layers=meta.get("num_layers", 1),
-            num_heads=meta.get("num_heads", 2),
-            seed=42,
+        return generate_from_checkpoint(
+            checkpoint_path=checkpoint_path,
+            prompt=prompt,
+            max_new_tokens=max_new_tokens,
         )
-
-        load_checkpoint(model, str(checkpoint_path))
-
-        vocab_chars = meta.get("vocab_chars") or [chr(i) for i in range(vocab_size)]
-        stoi = {ch: i for i, ch in enumerate(vocab_chars)}
-
-        for ch in prompt:
-            if ch not in stoi:
-                raise PromptCharNotInVocabError(ch)
-
-        idx = torch.tensor([[stoi[ch] for ch in prompt]], dtype=torch.long)
-        out = model.generate(idx, max_new_tokens=max_new_tokens, temperature=1.0)
-        itos = dict(enumerate(vocab_chars))
-        return "".join(itos[int(t)] for t in out[0].tolist())
 
     return await asyncio.to_thread(_generate)
