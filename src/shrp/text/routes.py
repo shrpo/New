@@ -1,5 +1,6 @@
 """SHRP Core - Text Module API Routes."""
 
+import asyncio
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -123,11 +124,24 @@ async def delete_dataset(entry_id: UUID) -> TextDeleteResponse:
     return TextDeleteResponse(id=entry_id, deleted=True)
 
 
+def _check_torch() -> None:
+    """Raise 503 if torch is not available."""
+    try:
+        import torch  # noqa: PLC0415, F401
+    except (ImportError, ModuleNotFoundError):
+        raise HTTPException(
+            status_code=503,
+            detail="torch is not installed; pip install -e .[training]",
+        ) from None
+
+
 @router.post("/text/train", response_model=TrainResponse)
 async def train_text(request: TrainRequest) -> TrainResponse:
     """Submit a training task. Only one training can run at a time."""
     manager = _get_manager()
     task_manager = _get_task_manager()
+
+    _check_torch()
 
     if manager._active_training is not None:
         raise HTTPException(status_code=409, detail="Training already in progress")
@@ -185,11 +199,14 @@ async def generate_text(request: GenerateRequest) -> GenerateResponse:
         generate_from_checkpoint,
     )
 
+    _check_torch()
+
     validate_uuid(str(request.version_id))
     manager = _get_manager()
 
     try:
-        generated = generate_from_checkpoint(
+        generated = await asyncio.to_thread(
+            generate_from_checkpoint,
             checkpoint_path=manager.storage_path / "checkpoints" / f"{request.version_id}.pt",
             prompt=request.prompt,
             max_new_tokens=request.max_new_tokens,

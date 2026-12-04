@@ -1,5 +1,6 @@
 """SHRP Core - Text Routes Tests."""
 
+import sys
 import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,6 +18,7 @@ HTTP_404 = 404
 HTTP_409 = 409
 HTTP_422 = 422
 HTTP_501 = 501
+HTTP_503 = 503
 
 
 class TestTextRoutes:
@@ -185,6 +187,26 @@ class TestTextTrainRoutes:
         assert resp.status_code == HTTP_409
         assert "already in progress" in resp.json()["detail"].lower()
 
+    def test_train_endpoint_torch_missing_503(self, train_client, monkeypatch):
+        """Test POST /api/v1/text/train returns 503 when torch is unavailable."""
+
+        monkeypatch.setitem(sys.modules, "torch", None)
+        client = train_client[0]
+        resp = client.post(
+            "/api/v1/text/train",
+            json={
+                "dataset_id": "00000000-0000-0000-0000-000000000001",
+                "block_size": 64,
+                "embedding_dim": 32,
+                "num_layers": 3,
+                "num_heads": 4,
+                "epochs": 1,
+                "lr": 0.001,
+            },
+        )
+        assert resp.status_code == HTTP_503
+        assert "torch is not installed" in resp.json()["detail"]
+
 
 class TestTextGenerateRoutes:
     """Test text generation endpoints."""
@@ -275,3 +297,19 @@ class TestTextGenerateRoutes:
                 },
             )
             assert resp.status_code == HTTP_404
+
+    def test_generate_endpoint_torch_missing_503(self, generate_client, monkeypatch):
+        """Test POST /api/v1/text/generate returns 503 when torch is unavailable."""
+
+        monkeypatch.setitem(sys.modules, "torch", None)
+        client = generate_client[0]
+        resp = client.post(
+            "/api/v1/text/generate",
+            json={
+                "version_id": "00000000-0000-0000-0000-000000000001",
+                "prompt": "hello",
+                "max_new_tokens": 10,
+            },
+        )
+        assert resp.status_code == HTTP_503
+        assert "torch is not installed" in resp.json()["detail"]
