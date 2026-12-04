@@ -4,6 +4,13 @@ All notable changes to SHRP Core are documented here.
 
 ## [Unreleased]
 
+### Added
+- Text module (Phases 1-7): dataset CRUD, char-level GPT training, text generation, HTML page
+- `src/shrp/text/` module with config, manager, dataset, schemas, routes, model, trainer, checkpoint, coroutines, validation
+- `/text/` HTML page with Data/Train/Try sections
+- Torch optional dependency (`[training]` extra) with no-torch fallback (503 on train/generate)
+- 259 tests (unit, integration, contract) covering all endpoints and edge cases
+
 ## [0.5.0] - 2026-12-02
 
 ### Fixed
