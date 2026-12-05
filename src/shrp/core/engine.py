@@ -184,8 +184,15 @@ class CoreEngine:
                 task.add_done_callback(self._on_shutdown_done)
                 self._shutdown_task = task
 
-        # Await OUTSIDE the lock, shielded
-        return await asyncio.shield(task)
+        # Await OUTSIDE the lock. Shield protects the task from cancellation,
+        # but we must still wait for it to finish before returning.
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # Wait for shutdown to complete before propagating cancellation
+            if not task.done():
+                await task
+            raise
 
     def _on_shutdown_done(self, task: "asyncio.Task[ShutdownResult]") -> None:
         if self._shutdown_task is task:
@@ -223,17 +230,21 @@ class CoreEngine:
                 logger.warning("stop_accepting failed: %s", e)
                 errors.append(f"Shutdown failed: stop_accepting: {e}")
 
-        cancelled_tasks = await self._shutdown_task_manager(cancel_queued, timeout, errors)
+        try:
+            cancelled_tasks = await self._shutdown_task_manager(cancel_queued, timeout, errors)
 
-        await self._shutdown_other_components(errors, timeout)
-        await self._shutdown_memory(timeout, errors)
-
-        async with self._state_lock:
-            if errors:
-                self._state = EngineState.SHUTDOWN_FAILED
-            else:
-                self._state = EngineState.STOPPED
-            self._initialized = False
+            await self._shutdown_other_components(errors, timeout)
+            await self._shutdown_memory(timeout, errors)
+        except asyncio.CancelledError:
+            errors.append("Shutdown cancelled")
+            raise
+        finally:
+            async with self._state_lock:
+                if errors:
+                    self._state = EngineState.SHUTDOWN_FAILED
+                else:
+                    self._state = EngineState.STOPPED
+                self._initialized = False
 
         timed_out = any("timed out" in e for e in errors)
         return ShutdownResult(
@@ -257,6 +268,9 @@ class CoreEngine:
         except TimeoutError:
             errors.append("Task manager shutdown timed out")
             return 0
+        except asyncio.CancelledError:
+            errors.append("Task manager shutdown cancelled")
+            raise
         except Exception as e:
             errors.append(f"Task manager shutdown error: {e}")
             return 0

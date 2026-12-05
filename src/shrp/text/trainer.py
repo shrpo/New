@@ -138,6 +138,7 @@ def run_training(  # noqa: PLR0913
     class _TrainConfig:
         seed = 42
         default_block_size = train_config.block_size
+        epochs = getattr(train_config, "epochs", 3)
 
     trainer = TextTrainer(
         model=model,

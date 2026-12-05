@@ -128,6 +128,7 @@ def generate_from_checkpoint(  # noqa: PLR0913
     )
 
     load_checkpoint(model, str(checkpoint_path))
+    model.eval()
 
     vocab_chars = meta.get("vocab_chars") or [chr(i) for i in range(vocab_size)]
     stoi = {ch: i for i, ch in enumerate(vocab_chars)}

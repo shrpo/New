@@ -36,8 +36,10 @@ class CharGPT(nn.Module):
         tok_emb = self.token_embedding(idx)
         pos_emb = self.position_embedding(torch.arange(T, device=idx.device))
         x = tok_emb + pos_emb
+        # Causal mask: each token attends only to itself and earlier tokens
+        causal_mask = torch.triu(torch.ones(T, T, device=idx.device, dtype=torch.bool), diagonal=1)
         for block in self.blocks:
-            x = block(x)
+            x = block(x, src_mask=causal_mask)
         logits = self.lm_head(x)
 
         loss = None
