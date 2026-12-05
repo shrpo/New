@@ -20,6 +20,7 @@ h2 { margin-top: 0; }
 <h2>Train</h2>
 <button id="train-start">Train</button>
 <div id="train-status"></div>
+<canvas id="loss-chart" width="400" height="200"></canvas>
 </section>
 <section id="try">
 <h2>Try</h2>
@@ -62,6 +63,24 @@ async function addData() {
 }
 
 document.getElementById("data-add").addEventListener("click", addData);
+
+function drawLossChart(history) {
+  const canvas = document.getElementById("loss-chart");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!history || history.length === 0) return;
+  const max = Math.max(...history);
+  const min = Math.min(...history);
+  const range = max - min || 1;
+  ctx.beginPath();
+  history.forEach(function (v, i) {
+    const x = (i / (history.length - 1 || 1)) * canvas.width;
+    const y = canvas.height - ((v - min) / range) * canvas.height;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "blue";
+  ctx.stroke();
+}
 
 async function pollTrain() {
   const el = document.getElementById("train-status");
