@@ -64,6 +64,9 @@ async def train_text(  # noqa: PLR0913, PLR0917
                 "epoch": progress["epoch"],
                 "step": progress["step"],
                 "loss": progress["loss"],
+                "total_epochs": progress.get("total_epochs"),
+                "loss_history": progress.get("loss_history", []),
+                "elapsed_seconds": progress.get("elapsed_seconds"),
             }
 
         result = run_training(

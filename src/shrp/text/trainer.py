@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -62,11 +63,19 @@ class TextTrainer:
 
         optimizer = torch.optim.Adam(self.model.parameters(), lr=0.001)
 
+        total_epochs = getattr(self.config, "epochs", _MAX_EPOCHS)
+        if not isinstance(total_epochs, int) or total_epochs < 1:
+            total_epochs = _MAX_EPOCHS
+
+        self.loss_history: list[float] = []
+        loss_history = self.loss_history
+        start_time = time.time()
+
         self.cancelled = False
         try:
             epoch = 0
             step = 0
-            while epoch < _MAX_EPOCHS:
+            while epoch < total_epochs:
                 if self.cancel_event.is_set():
                     self.cancelled = True
                     break
@@ -83,7 +92,20 @@ class TextTrainer:
                 optimizer.step()
 
                 step += 1
-                progress_callback({"epoch": epoch, "step": step, "loss": loss.item()})
+                loss_val = loss.item()
+                loss_history.append(loss_val)
+                self.loss_history = loss_history
+                elapsed = time.time() - start_time
+                progress_callback(
+                    {
+                        "epoch": epoch,
+                        "step": step,
+                        "loss": loss_val,
+                        "total_epochs": total_epochs,
+                        "loss_history": list(loss_history),
+                        "elapsed_seconds": round(elapsed, 3),
+                    }
+                )
                 epoch += 1
         finally:
             self.cancel_event.set()
@@ -130,6 +152,8 @@ def run_training(  # noqa: PLR0913
     if getattr(trainer, "cancelled", False):
         return {"status": "cancelled"}
 
+    loss_history = getattr(trainer, "loss_history", [])
+
     version_id = uuid.uuid4()
     checkpoint_path = Path(checkpoint_dir) / f"{version_id}.pt"
     save_checkpoint(
@@ -145,4 +169,4 @@ def run_training(  # noqa: PLR0913
         vocab_chars=vocab,
     )
 
-    return {"status": "completed", "version_id": str(version_id)}
+    return {"status": "completed", "version_id": str(version_id), "loss_history": loss_history}
