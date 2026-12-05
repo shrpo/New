@@ -69,6 +69,7 @@ async def train_text(  # noqa: PLR0913, PLR0917
                 "steps_per_epoch": progress.get("steps_per_epoch"),
                 "loss_history": progress.get("loss_history", []),
                 "elapsed_seconds": progress.get("elapsed_seconds"),
+                "stopped_by_time_limit": progress.get("stopped_by_time_limit", False),
             }
 
         result = run_training(
@@ -87,6 +88,8 @@ async def train_text(  # noqa: PLR0913, PLR0917
             merged["loss"] = result["loss"]
         if "total_epochs" in result:
             merged["total_epochs"] = result["total_epochs"]
+        if "stopped_by_time_limit" in result:
+            merged["stopped_by_time_limit"] = result["stopped_by_time_limit"]
         text_manager._progress[task_id] = merged
 
     try:

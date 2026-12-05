@@ -42,12 +42,12 @@ class TextTrainer:
         self.config = config
         self.cancel_event = cancel_event
         self.deterministic = deterministic
+        self.time_limit = getattr(config, "time_limit", 600)
+        if not isinstance(self.time_limit, int) or self.time_limit < 1:
+            self.time_limit = 600
 
     def train(self, progress_callback: Callable[[dict], None]) -> None:  # noqa: PLR0915
         """Run training loop, calling progress_callback with {epoch, step, loss}."""
-        if self.deterministic:
-            torch.set_num_threads(1)
-
         torch.manual_seed(self.config.seed)
 
         vocab = sorted(set(self.dataset_text))
@@ -75,18 +75,26 @@ class TextTrainer:
 
         self.loss_history: list[float] = []
         loss_history = self.loss_history
-        start_time = time.time()
+        self.start_time = time.time()
+        start_time = self.start_time
 
         self.cancelled = False
+        self.stopped_by_time_limit = False
         try:
             global_step = 0
             for epoch in range(total_epochs):
                 if self.cancel_event.is_set():
                     self.cancelled = True
                     break
+                if time.time() - start_time >= self.time_limit:
+                    self.stopped_by_time_limit = True
+                    break
                 for _s in range(steps_per_epoch):
                     if self.cancel_event.is_set():
                         self.cancelled = True
+                        break
+                    if time.time() - start_time >= self.time_limit:
+                        self.stopped_by_time_limit = True
                         break
                     ix = torch.randint(0, n_windows, (batch_size,))
                     x = torch.stack([data[i : i + block_size] for i in ix])
@@ -115,6 +123,7 @@ class TextTrainer:
                             "steps_per_epoch": steps_per_epoch,
                             "loss_history": list(loss_history),
                             "elapsed_seconds": round(elapsed, 3),
+                            "stopped_by_time_limit": self.stopped_by_time_limit,
                         }
                     )
                 if self.cancelled:
@@ -151,6 +160,7 @@ def run_training(  # noqa: PLR0913
         seed = 42
         default_block_size = train_config.block_size
         epochs = getattr(train_config, "epochs", 3)
+        time_limit = getattr(train_config, "time_limit", 600)
 
     trainer = TextTrainer(
         model=model,
@@ -164,6 +174,8 @@ def run_training(  # noqa: PLR0913
 
     if getattr(trainer, "cancelled", False):
         return {"status": "cancelled"}
+
+    stopped_by_time = getattr(trainer, "stopped_by_time_limit", False)
 
     version_id = uuid.uuid4()
     checkpoint_path = Path(checkpoint_dir) / f"{version_id}.pt"
@@ -188,5 +200,6 @@ def run_training(  # noqa: PLR0913
         "loss": loss_history[-1] if loss_history else None,
         "loss_history": loss_history,
         "total_epochs": getattr(trainer.config, "epochs", 3),
-        "elapsed_seconds": None,
+        "elapsed_seconds": round(time.time() - trainer.start_time, 3),
+        "stopped_by_time_limit": stopped_by_time,
     }

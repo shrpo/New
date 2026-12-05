@@ -28,6 +28,8 @@ class CharGPT(nn.Module):
             ]
         )
         self.lm_head = nn.Linear(embedding_dim, vocab_size)
+        causal_mask = torch.triu(torch.ones(block_size, block_size, dtype=torch.bool), diagonal=1)
+        self.register_buffer("causal_mask", causal_mask, persistent=False)
 
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
@@ -37,9 +39,8 @@ class CharGPT(nn.Module):
         pos_emb = self.position_embedding(torch.arange(T, device=idx.device))
         x = tok_emb + pos_emb
         # Causal mask: each token attends only to itself and earlier tokens
-        causal_mask = torch.triu(torch.ones(T, T, device=idx.device, dtype=torch.bool), diagonal=1)
         for block in self.blocks:
-            x = block(x, src_mask=causal_mask)
+            x = block(x, src_mask=self.causal_mask[:T, :T])  # type: ignore[index, union-attr]
         logits = self.lm_head(x)
 
         loss = None

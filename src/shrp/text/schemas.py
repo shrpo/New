@@ -47,6 +47,7 @@ class TrainRequest(BaseModel):
     num_heads: int = Field(default=4, ge=1, le=16)
     epochs: int = Field(default=1, ge=1, le=100)
     lr: float = Field(default=0.001, gt=0, le=1.0)
+    time_limit: int = Field(default=600, ge=1, le=3600, description="Max training time in seconds")
 
 
 class TrainResponse(BaseModel):
