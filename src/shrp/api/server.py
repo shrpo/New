@@ -38,7 +38,7 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
         set_components(None, None, None)
 
     app = FastAPI(
-        title="SHRP Core API",
+        title="SENTRO Core API",
         description="API for SHRP Core AI Infrastructure",
         version=__version__,
         lifespan=lifespan,
@@ -62,7 +62,7 @@ def create_app(engine: CoreEngine, config: APIConfig) -> FastAPI:
     @app.get("/")
     async def root() -> dict[str, Any]:
         return {
-            "name": "SHRP Core API",
+            "name": "SENTRO Core API",
             "version": __version__,
             "status": "running" if engine.is_running else "stopped",
         }

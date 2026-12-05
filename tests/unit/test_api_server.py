@@ -28,7 +28,7 @@ def mock_engine():
 
 def test_create_app_returns_fastapi(mock_engine, api_config):
     app = create_app(mock_engine, api_config)
-    assert app.title == "SHRP Core API"
+    assert app.title == "SENTRO Core API"
     assert app.version == __version__
 
 
@@ -47,7 +47,7 @@ def test_root_endpoint_running(mock_engine, api_config):
         resp = client.get("/")
     assert resp.status_code == STATUS_200
     data = resp.json()
-    assert data["name"] == "SHRP Core API"
+    assert data["name"] == "SENTRO Core API"
     assert data["version"] == __version__
     assert data["status"] == "running"
 

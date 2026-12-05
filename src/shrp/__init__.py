@@ -1,10 +1,12 @@
-"""SHRP Core - AI Infrastructure Kernel.
+"""SENTRO - Core Intelligence System.
+
+Copyright (c) 2026 Shrpo Company. All rights reserved.
 
 SHRP Core provides a modular, extensible foundation for building AI systems
 with built-in memory management, task execution, module lifecycle, and more.
 """
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 
 from .adapters import AdapterRegistry
 from .api import create_app

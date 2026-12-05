@@ -1,6 +1,6 @@
-# SHRP Core
+# SENTRO
 
-**AI Infrastructure Kernel** - A modular, extensible foundation for building AI systems.
+**Core Intelligence System** - A modular, extensible foundation for building AI systems.
 
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
