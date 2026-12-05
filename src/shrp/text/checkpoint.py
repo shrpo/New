@@ -33,6 +33,7 @@ def save_checkpoint(  # noqa: PLR0913, PLR0917
     num_layers: int | None = None,
     num_heads: int | None = None,
     vocab_chars: list[str] | None = None,
+    final_loss: float | None = None,
 ) -> None:
     """Save model state_dict and metadata to disk."""
     path = Path(path)
@@ -72,6 +73,7 @@ def save_checkpoint(  # noqa: PLR0913, PLR0917
         "num_layers": nl,
         "num_heads": nh,
         "vocab_chars": vocab_chars,
+        "final_loss": final_loss,
     }
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
 

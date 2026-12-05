@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 import uuid
@@ -42,7 +43,7 @@ class TextTrainer:
         self.cancel_event = cancel_event
         self.deterministic = deterministic
 
-    def train(self, progress_callback: Callable[[dict], None]) -> None:
+    def train(self, progress_callback: Callable[[dict], None]) -> None:  # noqa: PLR0915
         """Run training loop, calling progress_callback with {epoch, step, loss}."""
         if self.deterministic:
             torch.set_num_threads(1)
@@ -67,46 +68,57 @@ class TextTrainer:
         if not isinstance(total_epochs, int) or total_epochs < 1:
             total_epochs = _MAX_EPOCHS
 
+        # One epoch = one pass over all training windows
+        n_windows = max(1, n - block_size)
+        steps_per_epoch = math.ceil(n_windows / batch_size)
+        total_steps = steps_per_epoch * total_epochs
+
         self.loss_history: list[float] = []
         loss_history = self.loss_history
         start_time = time.time()
 
         self.cancelled = False
         try:
-            epoch = 0
-            step = 0
-            while epoch < total_epochs:
+            global_step = 0
+            for epoch in range(total_epochs):
                 if self.cancel_event.is_set():
                     self.cancelled = True
                     break
-                ix = torch.randint(0, max(1, n - block_size), (batch_size,))
-                x = torch.stack([data[i : i + block_size] for i in ix])
-                y = torch.stack([data[i + 1 : i + block_size + 1] for i in ix])
+                for _s in range(steps_per_epoch):
+                    if self.cancel_event.is_set():
+                        self.cancelled = True
+                        break
+                    ix = torch.randint(0, n_windows, (batch_size,))
+                    x = torch.stack([data[i : i + block_size] for i in ix])
+                    y = torch.stack([data[i + 1 : i + block_size + 1] for i in ix])
 
-                logits, loss = self.model(x, y)
-                if self.cancel_event.is_set():
-                    self.cancelled = True
+                    logits, loss = self.model(x, y)
+                    if self.cancel_event.is_set():
+                        self.cancelled = True
+                        break
+                    optimizer.zero_grad()
+                    loss.backward()
+                    optimizer.step()
+
+                    global_step += 1
+                    loss_val = loss.item()
+                    loss_history.append(loss_val)
+                    self.loss_history = loss_history
+                    elapsed = time.time() - start_time
+                    progress_callback(
+                        {
+                            "epoch": epoch,
+                            "step": global_step,
+                            "loss": loss_val,
+                            "total_epochs": total_epochs,
+                            "total_steps": total_steps,
+                            "steps_per_epoch": steps_per_epoch,
+                            "loss_history": list(loss_history),
+                            "elapsed_seconds": round(elapsed, 3),
+                        }
+                    )
+                if self.cancelled:
                     break
-                optimizer.zero_grad()
-                loss.backward()
-                optimizer.step()
-
-                step += 1
-                loss_val = loss.item()
-                loss_history.append(loss_val)
-                self.loss_history = loss_history
-                elapsed = time.time() - start_time
-                progress_callback(
-                    {
-                        "epoch": epoch,
-                        "step": step,
-                        "loss": loss_val,
-                        "total_epochs": total_epochs,
-                        "loss_history": list(loss_history),
-                        "elapsed_seconds": round(elapsed, 3),
-                    }
-                )
-                epoch += 1
         finally:
             self.cancel_event.set()
 
@@ -153,8 +165,6 @@ def run_training(  # noqa: PLR0913
     if getattr(trainer, "cancelled", False):
         return {"status": "cancelled"}
 
-    loss_history = getattr(trainer, "loss_history", [])
-
     version_id = uuid.uuid4()
     checkpoint_path = Path(checkpoint_dir) / f"{version_id}.pt"
     save_checkpoint(
@@ -168,6 +178,15 @@ def run_training(  # noqa: PLR0913
         num_layers=train_config.num_layers,
         num_heads=train_config.num_heads,
         vocab_chars=vocab,
+        final_loss=trainer.loss_history[-1] if trainer.loss_history else None,
     )
 
-    return {"status": "completed", "version_id": str(version_id), "loss_history": loss_history}
+    loss_history = getattr(trainer, "loss_history", [])
+    return {
+        "status": "completed",
+        "version_id": str(version_id),
+        "loss": loss_history[-1] if loss_history else None,
+        "loss_history": loss_history,
+        "total_epochs": getattr(trainer.config, "epochs", 3),
+        "elapsed_seconds": None,
+    }

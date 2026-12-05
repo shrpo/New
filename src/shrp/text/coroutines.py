@@ -65,6 +65,8 @@ async def train_text(  # noqa: PLR0913, PLR0917
                 "step": progress["step"],
                 "loss": progress["loss"],
                 "total_epochs": progress.get("total_epochs"),
+                "total_steps": progress.get("total_steps"),
+                "steps_per_epoch": progress.get("steps_per_epoch"),
                 "loss_history": progress.get("loss_history", []),
                 "elapsed_seconds": progress.get("elapsed_seconds"),
             }
@@ -76,7 +78,16 @@ async def train_text(  # noqa: PLR0913, PLR0917
             cancel_event=cancel_event,
             progress_callback=callback,
         )
-        text_manager._progress[task_id] = result
+        existing = text_manager._progress.get(task_id, {})
+        merged = dict(existing)
+        merged.update(result)
+        if "loss_history" in result:
+            merged["loss_history"] = result["loss_history"]
+        if "loss" in result:
+            merged["loss"] = result["loss"]
+        if "total_epochs" in result:
+            merged["total_epochs"] = result["total_epochs"]
+        text_manager._progress[task_id] = merged
 
     try:
         await asyncio.to_thread(_train)

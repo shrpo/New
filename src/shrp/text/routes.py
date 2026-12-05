@@ -1,6 +1,7 @@
 """SHRP Core - Text Module API Routes."""
 
 import asyncio
+import contextlib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -220,6 +221,40 @@ async def generate_text(request: GenerateRequest) -> GenerateResponse:
         raise HTTPException(status_code=422, detail=str(e)) from None
 
     return GenerateResponse(generated_text=generated)
+
+
+@router.get("/text/versions")
+async def list_versions() -> list[dict]:
+    """List all trained model versions with metadata."""
+    manager = _get_manager()
+    checkpoint_dir = manager.storage_path / "checkpoints"
+    versions = []
+    if checkpoint_dir.exists():
+        for meta_path in sorted(checkpoint_dir.glob("*.meta.json")):
+            try:
+                import json  # noqa: PLC0415
+
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                version_id = meta.get("version_id")
+                if version_id is None:
+                    continue
+                pt_path = checkpoint_dir / f"{version_id}.pt"
+                if not pt_path.exists():
+                    continue
+                created_at = None
+                with contextlib.suppress(OSError):
+                    created_at = pt_path.stat().st_mtime
+                versions.append(
+                    {
+                        "version_id": version_id,
+                        "created_at": created_at,
+                        "final_loss": meta.get("final_loss"),
+                        "dataset_id": None,
+                    }
+                )
+            except Exception:
+                continue
+    return versions
 
 
 @router.get("/text/", response_class=HTMLResponse)
